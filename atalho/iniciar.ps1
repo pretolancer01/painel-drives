@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 $projeto = Split-Path $PSScriptRoot
 $dados = Join-Path $env:USERPROFILE 'PainelDrives-dados'
 $porta = 8787
+$externa = 8788
 $local = "http://127.0.0.1:$porta"
 
 function Show-Aviso($texto) {
@@ -47,10 +48,15 @@ else {
   try { $estado = (Invoke-Tailscale 'status --json').saida | ConvertFrom-Json } catch { }
   if ($estado.BackendState -ne 'Running') { $aviso = 'O Tailscale não está conectado. Abra o Tailscale, entre na sua conta e clique de novo no atalho.' }
   else {
-    # "serve" publica só para os seus aparelhos; nunca usar "funnel", que abre para a internet
-    $r = Invoke-Tailscale "serve --bg $porta"
+    # O Funnel cria o endereço da internet. Ele aponta para a porta 8788, que só atende celulares autorizados.
     $nome = "$($estado.Self.DNSName)".TrimEnd('.')
-    if ($r.ok -and $nome) { [IO.File]::WriteAllText($endereco, "https://$nome") }
+    $https = 443
+    try {
+      $usado = ((Invoke-Tailscale 'serve status --json').saida | ConvertFrom-Json).Web."${nome}:443".Handlers.'/'.Proxy
+      if ($usado -and $usado -notmatch ":$externa$") { $https = 8443 } # não derruba outro programa que já use a 443
+    } catch { }
+    $r = Invoke-Tailscale "funnel --bg --https=$https $externa"
+    if ($r.ok -and $nome) { [IO.File]::WriteAllText($endereco, "https://$nome$(if ($https -ne 443) { ":$https" })") }
     else {
       $link = [regex]::Match("$($r.saida) $($r.erro)", 'https://login\.tailscale\.com/\S+').Value
       $aviso = if ($link) { "Falta autorizar o endereço no Tailscale. Abra este link e depois clique de novo no atalho:`n$link" } else { "O Tailscale não ativou o endereço:`n$($r.erro)" }
@@ -60,4 +66,4 @@ else {
 if ($aviso) { Remove-Item $endereco -ErrorAction SilentlyContinue }
 if (-not $SemNavegador) { Start-Process $local }
 if ($aviso) { Show-Aviso "O painel está ligado neste computador, mas o celular ainda não consegue entrar.`n`n$aviso" }
-elseif ($SemNavegador) { Write-Output "Ligado. No celular: $(Get-Content $endereco)" }
+elseif ($SemNavegador) { Write-Output "Ligado. Na internet: $(Get-Content $endereco)" }

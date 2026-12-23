@@ -13,12 +13,14 @@ O Painel Drives é um programa de uso pessoal. Ele roda no computador do própri
 ## Onde os dados ficam
 
 - No computador do dono ficam a lista dos arquivos (nome, data, tamanho, tipo), a autorização de cada conta, que é cifrada, e um registro de erros.
+- Também fica no computador a lista dos celulares autorizados (modelo e último uso).
+- O aplicativo Android guarda só o endereço do painel e a autorização daquele celular.
 - O conteúdo dos arquivos não é gravado no computador. Ele só passa por lá durante o envio ou o download.
 - O programa não tem servidor central. Quem escreveu o código não recebe nenhum dado.
 
 ## Compartilhamento
 
-Os dados não são vendidos, compartilhados, usados em publicidade nem para treinar inteligência artificial. A comunicação é feita entre os aparelhos do dono e o Google.
+Os dados não são vendidos, compartilhados, usados em publicidade nem para treinar inteligência artificial. A comunicação é feita entre os aparelhos do dono e o Google. Entre o celular e o computador, ela passa cifrada pela rede do [Tailscale](https://tailscale.com/privacy-policy).
 
 O uso das informações recebidas das APIs do Google segue a [Política de Dados do Usuário dos Serviços de API do Google](https://developers.google.com/terms/api-services-user-data-policy), incluindo os requisitos de uso limitado.
 

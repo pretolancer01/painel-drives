@@ -14,7 +14,7 @@ for (let c = 1; c <= 6; c++) {
   drive.por(email, { name: 'Batismo <no rio> & festa.mp4', mimeType: 'video/mp4', videoMediaMetadata: { durationMillis: '83000' } }, crypto.randomBytes(900));
   drive.por(email, { name: 'Lista de compras.pdf', mimeType: 'application/pdf' }, crypto.randomBytes(500));
 }
-const painel = montar({ caminhoBanco: ':memory:', chave: crypto.randomBytes(32), urls: drive.urls, enderecoExterno: () => null });
+const painel = montar({ caminhoBanco: ':memory:', chave: crypto.randomBytes(32), urls: drive.urls, enderecoExterno: () => 'https://meu-pc.exemplo.ts.net' });
 painel.banco.guardarAjuste('credencial', painel.cofre.fechar('{"installed":{"client_id":"demo","client_secret":"demo"}}'));
 const porta = Number(process.env.PORT || 8799);
 painel.servidor.listen(porta, '127.0.0.1', () => console.log(`Demonstração em http://127.0.0.1:${porta}`));

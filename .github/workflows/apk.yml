@@ -1,0 +1,50 @@
+name: App Android
+
+# Monta e publica o PainelDrives.apk assinado quando o aplicativo muda.
+# As telas não dependem disto: elas vêm do computador do dono.
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION_NAME: '1.0'
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Preparar a assinatura
+        env:
+          CHAVE: ${{ secrets.PAINEL_CHAVE_PEM }}
+        run: |
+          umask 077
+          printf '%s\n' "$CHAVE" > "$RUNNER_TEMP/chave.pem"
+          SENHA=$(openssl rand -hex 16); echo "::add-mask::$SENHA"
+          openssl pkcs12 -export -inkey "$RUNNER_TEMP/chave.pem" -in android/certificado.pem -name painel -passout "pass:$SENHA" -out "$RUNNER_TEMP/painel.p12"
+          rm -f "$RUNNER_TEMP/chave.pem"
+          echo "KEYSTORE=$RUNNER_TEMP/painel.p12" >> "$GITHUB_ENV"
+          echo "KEYSTORE_SENHA=$SENHA" >> "$GITHUB_ENV"
+      - name: Conferir e compilar
+        run: gradle -p android lintRelease assembleRelease --no-daemon
+      - name: Publicar versão
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk PainelDrives.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs PainelDrives.apk
+          gh release create "android-v$VERSION_NAME.$VERSION_CODE" PainelDrives.apk --target "$GITHUB_SHA" --latest \
+            --title "Painel Drives para Android $VERSION_NAME ($VERSION_CODE)" --notes "Baixe o **PainelDrives.apk** e abra no celular (Android 10 ou mais novo). Para usar, leia o QR code do seu próprio painel."
+          rm -f "$KEYSTORE"

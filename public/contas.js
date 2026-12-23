@@ -1,5 +1,47 @@
 import { api, el, quando, recado, tamanho, tentar } from './util.js';
 
+function desenharQr(texto) {
+  const q = window.qrcode(0, 'M');
+  q.addData(texto);
+  q.make();
+  const n = q.getModuleCount();
+  const escala = 8;
+  const tela = el('canvas', { width: (n + 8) * escala, height: (n + 8) * escala, ariaLabel: 'QR code para autorizar o celular', role: 'img' });
+  const c = tela.getContext('2d');
+  c.fillStyle = '#fff';
+  c.fillRect(0, 0, tela.width, tela.height);
+  c.fillStyle = '#000';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) c.fillRect((x + 4) * escala, (y + 4) * escala, escala, escala);
+  return tela;
+}
+const carregarQr = () => window.qrcode || new Promise((ok, erro) => document.head.append(el('script', { src: '/qrcode.js', onload: ok, onerror: () => erro(new Error('Não consegui abrir o QR code.')) })));
+
+async function mostrarCelulares(alvo, estado, vivo) {
+  const { aparelhos } = await api('GET', '/api/aparelhos');
+  if (!vivo()) return;
+  const refazer = () => mostrarCelulares(alvo, estado, vivo);
+  const espaco = el('div');
+  const autorizar = tentar(async () => {
+    await carregarQr();
+    const { link, expira } = await api('POST', '/api/convites');
+    espaco.replaceChildren(el('div', { className: 'qr' }, desenharQr(link), el('p', { textContent: 'Aponte a câmera do celular para este código e abra o link que aparecer.' }), el('small', { textContent: `Vale uma vez, até ${new Date(expira).toLocaleTimeString('pt-BR', { timeStyle: 'short' })}. Não mostre a outras pessoas.` })));
+    const maior = Math.max(0, ...aparelhos.map((a) => a.id));
+    while (vivo() && alvo.isConnected && Date.now() < expira) { // espera o celular entrar
+      await new Promise((r) => setTimeout(r, 3000));
+      const novo = (await api('GET', '/api/aparelhos')).aparelhos.find((a) => a.id > maior);
+      if (novo) { recado(`${novo.nome} autorizado.`); break; }
+    }
+    if (vivo()) refazer();
+  });
+  alvo.replaceChildren(aparelhos.length ? el('ul', { className: 'lista' }, ...aparelhos.map((a) => el('li', { className: 'conta' }, el('strong', { textContent: a.nome }), el('small', { textContent: `Usado em ${quando(a.visto_em)}` }),
+    estado.local ? el('div', { className: 'acoes' }, el('button', { className: 'botao perigo', textContent: 'Bloquear', onclick: tentar(async () => {
+      if (!confirm(`Bloquear ${a.nome}? Ele perde o acesso na hora.`)) return;
+      await api('DELETE', `/api/aparelhos/${a.id}`);
+      await refazer();
+    }) })) : null))) : el('p', { textContent: 'Nenhum celular autorizado ainda.' }),
+  estado.local ? el('div', { className: 'acoes' }, el('button', { className: 'botao', textContent: 'Autorizar celular', onclick: autorizar })) : el('small', { textContent: 'Para autorizar ou bloquear, use o computador.' }), espaco);
+}
+
 export async function contas(alvo, estado, vivo, mudou) {
   const { contas: l, lendo } = await api('GET', '/api/contas');
   if (!vivo()) return;
@@ -51,9 +93,9 @@ export async function contas(alvo, estado, vivo, mudou) {
       l.length ? el('button', { className: 'botao leve', textContent: 'Atualizar agora', onclick: tentar(async (e) => { e.target.disabled = true; await api('POST', '/api/atualizar'); mudou(); refazer(); }) }) : null));
     if (!estado.local) partes.push(el('p', {}, el('small', { textContent: 'Para ligar outra conta, abra o painel no computador.' })));
   }
-  if (estado.local) partes.push(el('h2', { textContent: 'No celular' }), estado.endereco
-    ? el('p', {}, 'Com o Tailscale ligado, abra: ', el('strong', { textContent: estado.endereco }))
-    : el('p', { textContent: 'O acesso pelo celular ainda não está ligado. Use o atalho "Painel Drives" da área de trabalho com o Tailscale conectado.' }));
+  const celulares = el('div');
+  partes.push(el('h2', { textContent: 'Celulares autorizados' }), celulares);
+  mostrarCelulares(celulares, estado, vivo).catch((e) => recado(e.message));
   partes.push(el('div', { className: 'acoes' }, el('button', { className: 'botao leve', textContent: 'Sair', onclick: tentar(async () => { await api('POST', '/api/sair'); location.reload(); }) })));
   alvo.replaceChildren(...partes);
   if (lendo) setTimeout(() => vivo() && refazer(), 3000);

@@ -86,6 +86,7 @@ export function iniciarEnvios(aoTerminar) {
           erro.codigo === 'vazio' ? '' : el('button', { className: 'botao leve', textContent: 'Tentar de novo', onclick: () => { item.fim = null; andar(); } }));
       }).finally(() => { item.andando = false; ativos--; andar(); });
     }
+    document.title = ativos ? 'Enviando - Painel Drives' : 'Painel Drives'; // o aplicativo mantém a tela acesa por este título
     if (ativos && !trava) trava = await navigator.wakeLock?.request('screen').catch(() => null); // tela acesa durante o envio
     if (!ativos) { trava?.release(); trava = null; aoTerminar(); }
   }
@@ -102,5 +103,18 @@ export function iniciarEnvios(aoTerminar) {
     caixa.hidden = false;
     andar();
   });
+  // chamada pelo aplicativo quando o usuário usa "Compartilhar" na galeria
+  window.receberDoCelular = (n) => {
+    const d = $('#recebidas');
+    if (d.open) return;
+    d.replaceChildren(el('p', {}, el('strong', { textContent: n === 1 ? '1 arquivo recebido da galeria.' : `${n} arquivos recebidos da galeria.` })),
+      el('div', { className: 'acoes' },
+        el('button', { className: 'botao', textContent: 'Enviar agora', onclick: () => { $('#escolher').click(); d.close(); } }),
+        el('button', { className: 'botao leve', textContent: 'Cancelar', onclick: () => d.close('cancelar') })));
+    d.returnValue = '';
+    d.onclose = () => { if (d.returnValue === 'cancelar') location.href = 'paineldrives:cancelar'; };
+    d.oncancel = () => { d.returnValue = 'cancelar'; };
+    d.showModal();
+  };
   addEventListener('beforeunload', (ev) => { if (ativos) ev.preventDefault(); });
 }

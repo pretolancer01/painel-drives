@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { DURACAO_APARELHO } from './aparelhos.js';
 import { PARTE } from './config.js';
 import { ErroPainel, lerCredencial } from './google.js';
 
@@ -10,6 +11,9 @@ const SEGURANCA = {
   'content-security-policy': "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin',
 };
+
+// o que um aparelho ainda não autorizado pode abrir pelo endereço público
+const LIVRES = new Set(['GET /parear', 'GET /parear.js', 'GET /app.css', 'GET /icone-192.png', 'POST /api/parear']);
 
 async function corpo(req, limite) {
   const partes = [];
@@ -22,10 +26,12 @@ async function corpo(req, limite) {
   return Buffer.concat(partes);
 }
 
-export function criarServidor({ banco, cofre, senha, contas, indice, envio, arquivos, porta, enderecoExterno = () => null }) {
+export function criarServidor({ banco, cofre, senha, contas, indice, envio, arquivos, aparelhos, porta, externo = false, enderecoExterno = () => null }) {
   const daCasa = () => [`127.0.0.1:${porta()}`, `localhost:${porta()}`];
-  // local = navegador deste PC. O Tailscale sempre acrescenta x-forwarded-for.
-  const ehLocal = (req) => daCasa().includes(req.headers.host) && !req.headers['x-forwarded-for'];
+  // local = navegador deste PC. O que vem de fora chega por outra porta, que nunca é local.
+  const ehLocal = (req) => !externo && daCasa().includes(req.headers.host) && !Object.keys(req.headers).some((c) => /^(x-forwarded-|tailscale-)/.test(c));
+  const aparelho = (req) => /(?:^|;\s*)aparelho=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
+  const lembrar = (token) => `aparelho=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${DURACAO_APARELHO}`;
   const biscoito = (req) => /(?:^|;\s*)painel=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
 
   const json = (res, dados, status = 200, cab = {}) => {
@@ -36,10 +42,10 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
     'set-cookie': `painel=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? senha.DURACAO / 1000 : 0}${ehLocal(req) ? '' : '; Secure'}`,
   });
   const soNoPc = (req) => { if (!ehLocal(req)) throw new ErroPainel(403, 'so-no-pc', 'Faça isto no computador onde o painel está instalado.'); };
-  const pagina = (res, status, titulo, texto) => {
+  const pagina = (res, status, titulo, texto, voltar = true) => {
     const limpo = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
     res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    res.end(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Painel Drives</title><link rel="stylesheet" href="/app.css"><main class="aviso"><h1>${limpo(titulo)}</h1><p>${limpo(texto)}</p><a class="botao" href="/#contas">Voltar ao painel</a></main></html>`);
+    res.end(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Painel Drives</title><link rel="stylesheet" href="/app.css"><main class="aviso"><h1>${limpo(titulo)}</h1><p>${limpo(texto)}</p>${voltar ? '<a class="botao" href="/#contas">Voltar ao painel</a>' : ''}</main></html>`);
   };
 
   const rotas = {
@@ -51,6 +57,10 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
       soNoPc(req);
       if (senha.definida() && !senha.valida(biscoito(req))) throw new ErroPainel(401, 'entrar', 'Entre com a senha atual primeiro.');
       comSessao(req, res, senha.definir(JSON.parse(await corpo(req, 1e4)).senha));
+    },
+    'POST /api/parear': async (req, res) => {
+      const { codigo, nome } = JSON.parse(await corpo(req, 2000));
+      json(res, { ok: true }, 200, { 'set-cookie': lembrar(aparelhos.parear(codigo, nome)) });
     },
     'POST /api/entrar': async (req, res) => comSessao(req, res, senha.entrar(JSON.parse(await corpo(req, 1e4)).senha)),
     'GET /oauth/retorno': async (req, res, { q }) => {
@@ -71,6 +81,14 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
       banco.guardarAjuste('credencial', cofre.fechar(texto));
       json(res, { ok: true });
     },
+    'POST /api/convites': (req, res) => {
+      soNoPc(req);
+      if (!enderecoExterno()) throw new ErroPainel(409, 'sem-endereco', 'O endereço da internet ainda não está ligado. Conecte o Tailscale e clique no atalho Painel Drives.');
+      const { codigo, expira } = aparelhos.convidar();
+      json(res, { link: `${enderecoExterno()}/parear#${codigo}`, expira });
+    },
+    'GET /api/aparelhos': (req, res) => json(res, { aparelhos: aparelhos.listar() }),
+    'DELETE /api/aparelhos/:id': (req, res, { p }) => { soNoPc(req); aparelhos.bloquear(Number(p.id)); json(res, { ok: true }); },
     'GET /api/contas': (req, res) => json(res, { contas: contas.listar(), lendo: indice.lendo() }),
     'POST /api/contas': (req, res) => { soNoPc(req); json(res, { url: contas.iniciarLogin(`http://127.0.0.1:${porta()}/oauth/retorno`) }); },
     'DELETE /api/contas/:id': async (req, res, { p }) => { await contas.remover(Number(p.id)); json(res, { ok: true }); },
@@ -100,7 +118,7 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
   });
 
   function estatico(res, caminho) {
-    const arquivo = caminho === '/md5.js' ? path.join(import.meta.dirname, 'md5.js') : path.join(PUBLICO, caminho === '/' ? 'index.html' : path.basename(caminho));
+    const arquivo = caminho === '/md5.js' ? path.join(import.meta.dirname, 'md5.js') : path.join(PUBLICO, caminho === '/' ? 'index.html' : caminho === '/parear' ? 'parear.html' : path.basename(caminho));
     const tipo = TIPOS[path.extname(arquivo)];
     if (!tipo || !fs.existsSync(arquivo)) throw new ErroPainel(404, 'pagina', 'Página não encontrada.');
     res.writeHead(200, { 'content-type': tipo, 'cache-control': 'no-cache' });
@@ -111,8 +129,17 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
     for (const [k, v] of Object.entries(SEGURANCA)) res.setHeader(k, v);
     const host = req.headers.host || '';
     // impede que outro site use um domínio próprio apontando para este servidor
-    if (!daCasa().includes(host) && !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net(:\d+)?$/i.test(host)) throw new ErroPainel(421, 'endereco', 'Endereço não reconhecido.');
+    if (externo ? !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net(:\d+)?$/i.test(host) : !daCasa().includes(host)) throw new ErroPainel(421, 'endereco', 'Endereço não reconhecido.');
     const url = new URL(req.url, 'http://painel');
+    if (externo) {
+      const token = aparelho(req);
+      if (aparelhos.valido(token)) { if (url.pathname === '/api/estado') res.setHeader('set-cookie', lembrar(token)); }
+      else if (!LIVRES.has(`${req.method} ${url.pathname}`)) {
+        res.setHeader('connection', 'close');
+        if (url.pathname.startsWith('/api/')) throw new ErroPainel(403, 'aparelho', 'Aparelho não autorizado.');
+        return pagina(res, 403, 'Aparelho não autorizado', 'Para usar o painel aqui, gere um QR code no computador e aponte a câmera deste celular.', false);
+      }
+    }
     if (!['GET', 'HEAD'].includes(req.method)) {
       const origem = req.headers.origin;
       if (req.headers['x-painel'] !== '1' || (origem && URL.parse(origem)?.host !== host)) throw new ErroPainel(403, 'origem', 'Pedido recusado.');

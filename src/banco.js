@@ -7,6 +7,9 @@ export function abrirBanco(caminho) {
     pragma foreign_keys = on;
     create table if not exists ajustes (chave text primary key, valor text not null);
     create table if not exists sessoes (hash text primary key, expira integer not null);
+    create table if not exists aparelhos (
+      id integer primary key autoincrement, nome text not null, hash text not null unique, criado_em integer not null, visto_em integer not null
+    );
     create table if not exists contas (
       id integer primary key autoincrement,
       email text not null unique, nome text, refresh text not null,

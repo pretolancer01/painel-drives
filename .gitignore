@@ -8,3 +8,9 @@ dados/
 client_secret*.json
 credencia*.json
 token*.json
+*.pem
+!android/certificado.pem
+*.p12
+*.apk
+android/.gradle/
+android/**/build/

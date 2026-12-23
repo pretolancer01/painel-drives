@@ -1,4 +1,5 @@
 // Junta as peças. Usado pelo programa de verdade e pelos testes.
+import { criarAparelhos } from './aparelhos.js';
 import { criarArquivos } from './arquivos.js';
 import { abrirBanco } from './banco.js';
 import { criarCofre } from './cofre.js';
@@ -18,6 +19,10 @@ export function montar({ caminhoBanco, chave, urls, esperar, enderecoExterno }) 
   const indice = criarIndice({ banco, contas, api: urls.api });
   const envio = criarEnvio({ banco, cofre, contas, indice, urls });
   const arquivos = criarArquivos({ banco, contas, indice, urls });
-  const servidor = criarServidor({ banco, cofre, senha, contas, indice, envio, arquivos, enderecoExterno, porta: () => servidor.address()?.port });
-  return { banco, cofre, senha, contas, indice, envio, arquivos, servidor };
+  const aparelhos = criarAparelhos({ banco });
+  const pecas = { banco, cofre, senha, contas, indice, envio, arquivos, aparelhos };
+  const comum = { ...pecas, enderecoExterno, porta: () => servidor.address()?.port };
+  const servidor = criarServidor(comum);
+  const servidorExterno = criarServidor({ ...comum, externo: true });
+  return { ...pecas, servidor, servidorExterno };
 }

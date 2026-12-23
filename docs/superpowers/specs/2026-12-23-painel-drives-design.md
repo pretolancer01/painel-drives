@@ -27,7 +27,7 @@ Ter um painel no celular que mostre as fotos e os arquivos de várias contas do 
 
 - Perder ou alterar arquivo que já estava no Drive.
 - Dizer "enviado" sem conferir o arquivo no Drive.
-- Painel, senha ou autorização do Google acessível pela internet aberta ou publicada no GitHub.
+- Painel acessível a aparelho não autorizado, ou senha e autorização do Google publicadas no GitHub.
 
 ## Caminhos avaliados
 
@@ -93,7 +93,7 @@ Guarda nome, data, tamanho, tipo e conta de cada arquivo, nunca o conteúdo. A p
 
 ### Segurança
 
-- Servidor preso a `127.0.0.1`; acesso externo só por `tailscale serve` (rede privada), nunca pelo Funnel.
+- Servidor preso a `127.0.0.1`; acesso externo pelo Tailscale Funnel, em uma porta separada (8788) que só atende celulares autorizados por QR code (uso único, 20 minutos) e nunca é tratada como o próprio computador. Mudança aprovada em 23/12/2026; antes era só `tailscale serve`.
 - Senha do painel, definida no PC no primeiro uso, com limite de tentativas.
 - Credencial, autorizações e índice ficam em `C:\Users\<usuário>\PainelDrives-dados`, fora do repositório. As autorizações são cifradas com a proteção do Windows (DPAPI).
 

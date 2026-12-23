@@ -2,6 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 export const PORTA = Number(process.env.PAINEL_PORTA || 8787);
+export const PORTA_EXTERNA = Number(process.env.PAINEL_PORTA_EXTERNA || 8788); // só o Tailscale usa
 export const PASTA_DADOS = process.env.PAINEL_DADOS || path.join(os.homedir(), 'PainelDrives-dados');
 export const RESERVA = 500 * 1024 * 1024; // o Gmail usa o mesmo espaço da conta
 export const PARTE = 8 * 1024 * 1024; // tamanho de cada parte do envio

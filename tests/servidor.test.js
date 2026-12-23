@@ -7,9 +7,12 @@ import { ambiente, CREDENCIAL } from './ajuda.js';
 async function ligado(t, emails) {
   const a = await ambiente(t, emails);
   await new Promise((r) => a.painel.servidor.listen(0, '127.0.0.1', r));
+  await new Promise((r) => a.painel.servidorExterno.listen(0, '127.0.0.1', r));
   const porta = a.painel.servidor.address().port;
-  a.pedir = (metodo, caminho, { corpo, cab = {}, cookie = a.cookie } = {}) => new Promise((ok, erro) => {
-    const r = http.request({ port: porta, host: '127.0.0.1', method: metodo, path: caminho, headers: { ...(metodo !== 'GET' && { 'x-painel': '1' }), ...(cookie && { cookie }), ...cab } }, async (res) => {
+  const fora = a.painel.servidorExterno.address().port;
+  a.aparelho = `aparelho=${a.painel.aparelhos.parear(a.painel.aparelhos.convidar().codigo, 'Teste')}`;
+  a.pedir = (metodo, caminho, { corpo, cab = {}, externo = 'x-forwarded-for' in cab && 'host' in cab, cookie = externo ? `${a.cookie}; ${a.aparelho}` : a.cookie } = {}) => new Promise((ok, erro) => {
+    const r = http.request({ port: externo ? fora : porta, host: '127.0.0.1', method: metodo, path: caminho, headers: { ...(metodo !== 'GET' && { 'x-painel': '1' }), ...(cookie && { cookie }), ...cab } }, async (res) => {
       const p = []; for await (const x of res) p.push(x);
       const dados = Buffer.concat(p);
       let json; try { json = JSON.parse(dados); } catch { /* não é JSON */ }
@@ -117,4 +120,77 @@ test('pedido estragado não derruba o servidor', async (t) => {
   assert.equal((await a.pedir('GET', '/api/arquivos/1/%E0%A4%A/baixar')).status, 400);
   assert.equal((await a.pedir('GET', '/..%2f..%2fpackage.json')).status, 404);
   assert.equal((await a.pedir('GET', '/api/estado')).status, 200);
+});
+
+test('pelo endereço público, aparelho não autorizado não vê nem a tela de senha', async (t) => {
+  const a = await ligado(t, { 'a@gmail.com': {} });
+  await a.criarSenha();
+  const foto = a.drive.por('a@gmail.com', { name: 'x.jpg' });
+  await a.painel.indice.sincronizarTodas();
+  const base = `/api/arquivos/1/${foto.id}`;
+  for (const cookie of ['', a.cookie, `${a.cookie}; aparelho=inventado`]) {
+    for (const [m, c] of [['GET', '/'], ['GET', '/index.html'], ['GET', '/app.js'], ['GET', '//parear'], ['GET', '/parear/../app.js'], ['GET', '/%70arear'], ['GET', '/oauth/retorno'], ['GET', '/api/estado'], ['GET', '/api/fotos'], ['GET', `${base}/baixar`], ['GET', `${base}/miniatura`], ['POST', '/api/entrar'], ['POST', '/api/senha'], ['POST', '/api/convites'], ['GET', '/api/parear'], ['POST', '/parear'], ['PUT', '/api/envios/x?inicio=0'], ['HEAD', '/']]) {
+      const r = await a.pedir(m, c, { cab: a.fora, cookie, corpo: m === 'POST' ? { senha: 'senha-de-teste' } : undefined });
+      assert.equal(r.status, 403, `${m} ${c} com "${cookie}"`);
+    }
+  }
+  assert.equal((await a.pedir('GET', '/parear', { cab: a.fora, cookie: '' })).status, 200);
+  for (let i = 0; i < 10; i++) await a.pedir('POST', '/api/entrar', { cab: a.fora, cookie: '', corpo: { senha: `chute${i}` } });
+  // senhas tentadas por estranhos não bloqueiam o dono
+  assert.equal((await a.pedir('POST', '/api/entrar', { corpo: { senha: 'senha-de-teste' } })).status, 200);
+});
+
+test('a porta pública nunca é tratada como este computador', async (t) => {
+  const a = await ligado(t);
+  await a.criarSenha();
+  const local = `127.0.0.1:${a.painel.servidor.address().port}`;
+  for (const cab of [{ host: local }, { host: 'site-ruim.com' }, { host: `127.0.0.1:${a.painel.servidorExterno.address().port}` }]) {
+    assert.equal((await a.pedir('GET', '/api/estado', { externo: true, cab })).status, 421);
+  }
+  const soHost = { cab: { host: 'pc.rede.ts.net' }, externo: true };
+  assert.equal((await a.pedir('POST', '/api/convites', soHost)).status, 403);
+  assert.equal((await a.pedir('GET', '/api/estado', soHost)).json.local, false);
+  assert.equal((await a.pedir('GET', '/api/estado', { cab: { host: 'pc.rede.ts.net' } })).status, 421); // e a porta local não atende a internet
+});
+
+test('QR code vale uma vez, vence, e o aparelho ainda precisa da senha', async (t) => {
+  const a = await ligado(t);
+  await a.criarSenha();
+  const convite = async () => new URL((await a.pedir('POST', '/api/convites')).json.link).hash.slice(1);
+  const parear = (codigo) => a.pedir('POST', '/api/parear', { cab: a.fora, cookie: '', corpo: { codigo, nome: 'Celular novo' } });
+  const velho = await convite();
+  const codigo = await convite();
+  assert.equal((await parear(velho)).status, 403); // gerar outro cancela o anterior
+  const r = await parear(codigo);
+  assert.equal(r.status, 200);
+  for (const x of ['HttpOnly', 'Secure', 'SameSite=Lax']) assert.ok(r.cab['set-cookie'][0].includes(x), x);
+  assert.equal((await parear(codigo)).status, 403);
+  assert.equal((await parear({ $ne: 1 })).status, 403);
+  const cookie = r.cab['set-cookie'][0].split(';')[0];
+  assert.equal((await a.pedir('GET', '/api/estado', { cab: a.fora, cookie })).json.logado, false);
+  assert.equal((await a.pedir('GET', '/api/fotos', { cab: a.fora, cookie })).status, 401);
+  assert.equal((await a.pedir('POST', '/api/entrar', { cab: a.fora, cookie, corpo: { senha: 'senha-de-teste' } })).status, 200);
+});
+
+test('bloquear um celular corta só ele, na hora, e só pelo computador', async (t) => {
+  const a = await ligado(t);
+  await a.criarSenha();
+  const outro = `aparelho=${a.painel.aparelhos.parear(a.painel.aparelhos.convidar().codigo, 'Perdido')}`;
+  const ver = (ap) => a.pedir('GET', '/api/fotos', { cab: a.fora, cookie: `${a.cookie}; ${ap}` });
+  assert.equal((await ver(outro)).status, 200);
+  const { id } = (await a.pedir('GET', '/api/aparelhos')).json.aparelhos.find((x) => x.nome === 'Perdido');
+  assert.equal((await a.pedir('DELETE', `/api/aparelhos/${id}`, { cab: a.fora })).status, 403);
+  assert.equal((await a.pedir('DELETE', `/api/aparelhos/${id}`)).status, 200);
+  assert.equal((await ver(outro)).status, 403);
+  assert.equal((await ver(a.aparelho)).status, 200);
+});
+
+test('código de convite vencido é recusado', async (t) => {
+  const { criarAparelhos } = await import('../src/aparelhos.js');
+  const a = await ambiente(t, {});
+  let hora = 1e12;
+  const ap = criarAparelhos({ banco: a.painel.banco, agora: () => hora });
+  const { codigo } = ap.convidar();
+  hora += 20 * 60000 + 1;
+  assert.throws(() => ap.parear(codigo, 'x'), { codigo: 'convite' });
 });

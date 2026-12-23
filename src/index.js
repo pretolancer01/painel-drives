@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { format } from 'node:util';
 import { chaveDoWindows } from './cofre.js';
-import { PASTA_DADOS, PORTA, URLS } from './config.js';
+import { PASTA_DADOS, PORTA, PORTA_EXTERNA, URLS } from './config.js';
 import { montar } from './montar.js';
 
 fs.mkdirSync(PASTA_DADOS, { recursive: true });
@@ -26,11 +26,15 @@ if (process.argv.includes('--redefinir-senha')) {
   process.exit(0);
 }
 
-painel.servidor.on('error', (e) => {
-  console.error(e.code === 'EADDRINUSE' ? 'O painel já está ligado.' : e);
-  process.exit(1);
-});
-painel.servidor.requestTimeout = 0; // vídeos longos
+for (const s of [painel.servidor, painel.servidorExterno]) {
+  s.on('error', (e) => {
+    console.error(e.code === 'EADDRINUSE' ? 'O painel já está ligado, ou outro programa usa a mesma porta.' : e);
+    process.exit(1);
+  });
+  s.requestTimeout = 15 * 60000; // tempo para receber uma parte de 8 MB em internet lenta
+}
+painel.servidorExterno.maxConnections = 200;
+painel.servidorExterno.listen(PORTA_EXTERNA, '127.0.0.1');
 painel.servidor.listen(PORTA, '127.0.0.1', () => {
   console.log(`Painel ligado em http://127.0.0.1:${PORTA}`);
   painel.indice.sincronizarTodas();

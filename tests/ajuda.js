@@ -11,7 +11,7 @@ export async function ambiente(t, emails = { 'a@gmail.com': {}, 'b@gmail.com': {
   const drive = await criarDriveFalso();
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'painel-'));
   const chave = crypto.randomBytes(32);
-  const opcoes = { caminhoBanco: path.join(pasta, 'p.db'), chave, urls: drive.urls, esperar: async () => {} };
+  const opcoes = { caminhoBanco: path.join(pasta, 'p.db'), chave, urls: drive.urls, esperar: async () => {}, enderecoExterno: () => 'https://pc.rede.ts.net' };
   const a = { drive, painel: montar(opcoes) };
   a.reiniciar = () => { a.painel.banco.fechar(); a.painel = montar(opcoes); };
   a.ligar = async (email) => {
@@ -22,7 +22,7 @@ export async function ambiente(t, emails = { 'a@gmail.com': {}, 'b@gmail.com': {
   a.ids = {};
   for (const [email, o] of Object.entries(emails)) { drive.adicionarConta(email, o); a.ids[email] = await a.ligar(email); }
   t.after(async () => {
-    if (a.painel.servidor.listening) { a.painel.servidor.closeAllConnections(); await new Promise((r) => a.painel.servidor.close(r)); }
+    for (const s of [a.painel.servidor, a.painel.servidorExterno]) if (s.listening) { s.closeAllConnections(); await new Promise((r) => s.close(r)); }
     a.painel.banco.fechar();
     await drive.fechar();
     fs.rmSync(pasta, { recursive: true, force: true });
