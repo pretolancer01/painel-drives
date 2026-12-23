@@ -1,10 +1,12 @@
 // Passo a passo do app Atalhos, usado na página do QR code e na aba Contas do iPhone.
 const PASSOS = ['Abra o app Atalhos e toque em + no alto.', 'Busque "Repetir com Cada" e toque para adicionar.',
-  'Busque "Obter Conteúdo de URL" e adicione. Ela deve ficar dentro da repetição.', 'No campo URL dessa ação, cole o link.',
-  'Abra as opções dessa ação (a setinha). Em Método, escolha POST. Em Corpo, escolha Formulário.',
-  'Toque em adicionar campo e escolha Arquivo. No nome, escreva foto. No valor, escolha "Item Repetido".',
-  'Toque no nome do atalho, no alto, e renomeie para Enviar ao Painel.', 'Toque no (i) e ligue "Mostrar na Folha de Compartilhamento".',
-  'Em "Repetir com Cada", o item deve ser "Entrada do Atalho". Pronto.'];
+  'Na linha "Repetir com cada item em", toque em "Itens" e escolha "Entrada do Atalho".',
+  'No bloco "Receber", que aparece no alto, toque em "Lugar Nenhum" e ligue "Mostrar na Folha de Compartilhamento".',
+  'Busque "Obter Conteúdo de URL" e adicione. Se ela ficar abaixo de "Parar Repetição", segure e arraste para cima dele.', 'No campo URL dessa ação, cole o link.',
+  'Toque na setinha depois do link. Em Método, escolha POST. Em Pedir Corpo, escolha Formulário.',
+  'Toque em "Adicionar novo campo" e escolha Arquivo. No nome, escreva foto.',
+  'Ao lado de foto, segure em "Escolher", toque em "Selecionar Variável" e depois em "Item de Repetição". O espaço pode ficar em branco: é normal.',
+  'Toque no nome do atalho, no alto, e renomeie para Enviar ao Painel. Teste com 2 fotos.'];
 
 function criar(tag, props, ...filhos) { const e = Object.assign(document.createElement(tag), props); e.append(...filhos); return e; }
 
