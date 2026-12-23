@@ -67,3 +67,5 @@ dialog.caixa h2 { margin-top: 0; font-size: 18px; }
 summary { min-height: 44px; display: flex; align-items: center; color: var(--cor); font-weight: 600; cursor: pointer; }
 ol li { margin: 8px 0; }
 #conteudo details input { margin-top: 10px; }
+.montar { margin-top: 4vh; padding-bottom: 60px; }
+.montar input { margin-top: 10px; }

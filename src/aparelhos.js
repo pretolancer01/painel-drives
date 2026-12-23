@@ -26,6 +26,7 @@ export function criarAparelhos({ banco, agora = Date.now }) {
     // chave do app Atalhos: só serve para enviar, nunca para ver ou apagar
     criarAtalho() {
       const token = crypto.randomBytes(32).toString('base64url');
+      banco.rodar("delete from aparelhos where tipo = 'atalho' and visto_em = criado_em and criado_em < ?", agora() - 7 * 86400000); // nunca usadas
       banco.rodar("insert into aparelhos (nome, hash, criado_em, visto_em, tipo) values ('Atalho do iPhone (só envia)', ?, ?, ?, 'atalho')", hash(token), agora(), agora());
       return token;
     },

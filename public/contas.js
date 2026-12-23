@@ -7,7 +7,7 @@ function desenharQr(texto) {
   q.make();
   const n = q.getModuleCount();
   const escala = 8;
-  const tela = el('canvas', { width: (n + 8) * escala, height: (n + 8) * escala, ariaLabel: 'QR code para autorizar o celular', role: 'img' });
+  const tela = el('canvas', { width: (n + 8) * escala, height: (n + 8) * escala, ariaLabel: 'QR code', role: 'img' });
   const c = tela.getContext('2d');
   c.fillStyle = '#fff';
   c.fillRect(0, 0, tela.width, tela.height);
@@ -62,6 +62,11 @@ export async function contas(alvo, estado, vivo, mudou) {
       el('label', { className: 'botao' }, 'Escolher credencial', campo));
   } else if (!estado.credencial) partes.push(el('div', { className: 'vazio', textContent: 'Abra o painel no computador para escolher a credencial do Google.' }));
 
+  if (l.length) { // no alto, para não sumir depois da lista de contas
+    const atalho = el('div');
+    partes.push(el('h2', { textContent: 'Enviar direto da galeria do iPhone' }), atalho, el('h2', { textContent: 'Contas do Google' }));
+    mostrarAtalho(atalho, async (t) => { await carregarQr(); return desenharQr(t); }).catch((e) => recado(e.message));
+  }
   partes.push(...(l.length ? [el('ul', { className: 'lista' }, ...l.map((c) => {
     const cheia = c.limite ? Math.min(c.uso / c.limite, 1) : 0;
     const novo = c.estado !== 'ativa';
@@ -99,9 +104,6 @@ export async function contas(alvo, estado, vivo, mudou) {
   const celulares = el('div');
   partes.push(el('h2', { textContent: 'Celulares autorizados' }), celulares);
   mostrarCelulares(celulares, estado, vivo).catch((e) => recado(e.message));
-  const atalho = el('div');
-  partes.push(el('h2', { textContent: 'Enviar direto da galeria do iPhone' }), atalho);
-  mostrarAtalho(atalho).catch((e) => recado(e.message));
   partes.push(el('div', { className: 'acoes' }, el('button', { className: 'botao leve', textContent: 'Sair', onclick: tentar(async () => { await api('POST', '/api/sair'); location.reload(); }) })));
   alvo.replaceChildren(...partes);
   if (lendo) setTimeout(() => vivo() && refazer(), 3000);

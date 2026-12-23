@@ -171,7 +171,7 @@ test('pelo endereço público, aparelho não autorizado não vê nem a tela de s
       assert.equal(r.status, 403, `${m} ${c} com "${cookie}"`);
     }
   }
-  assert.equal((await a.pedir('GET', '/parear', { cab: a.fora, cookie: '' })).status, 200);
+  for (const c of ['/parear', '/montar', '/montar.js', '/passos.js']) assert.equal((await a.pedir('GET', c, { cab: a.fora, cookie: '' })).status, 200, c);
   for (let i = 0; i < 10; i++) await a.pedir('POST', '/api/entrar', { cab: a.fora, cookie: '', corpo: { senha: `chute${i}` } });
   // senhas tentadas por estranhos não bloqueiam o dono
   assert.equal((await a.pedir('POST', '/api/entrar', { corpo: { senha: 'senha-de-teste' } })).status, 200);

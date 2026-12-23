@@ -13,7 +13,7 @@ const SEGURANCA = {
 };
 
 // o que um aparelho ainda não autorizado pode abrir pelo endereço público
-const LIVRES = new Set(['GET /parear', 'GET /parear.js', 'GET /app.css', 'GET /icone-192.png', 'POST /api/parear']);
+const LIVRES = new Set(['GET /parear', 'GET /parear.js', 'GET /app.css', 'GET /icone-192.png', 'POST /api/parear', 'GET /montar', 'GET /montar.js', 'GET /passos.js']);
 
 async function corpo(req, limite) {
   const partes = [];
@@ -128,7 +128,7 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
   });
 
   function estatico(res, caminho) {
-    const arquivo = caminho === '/md5.js' ? path.join(import.meta.dirname, 'md5.js') : path.join(PUBLICO, caminho === '/' ? 'index.html' : caminho === '/parear' ? 'parear.html' : path.basename(caminho));
+    const arquivo = caminho === '/md5.js' ? path.join(import.meta.dirname, 'md5.js') : path.join(PUBLICO, caminho === '/' ? 'index.html' : ['/parear', '/montar'].includes(caminho) ? `${caminho.slice(1)}.html` : path.basename(caminho));
     const tipo = TIPOS[path.extname(arquivo)];
     if (!tipo || !fs.existsSync(arquivo)) throw new ErroPainel(404, 'pagina', 'Página não encontrada.');
     res.writeHead(200, { 'content-type': tipo, 'cache-control': 'no-cache' });
