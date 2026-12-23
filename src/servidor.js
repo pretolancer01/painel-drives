@@ -74,6 +74,7 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
     'GET /api/contas': (req, res) => json(res, { contas: contas.listar(), lendo: indice.lendo() }),
     'POST /api/contas': (req, res) => { soNoPc(req); json(res, { url: contas.iniciarLogin(`http://127.0.0.1:${porta()}/oauth/retorno`) }); },
     'DELETE /api/contas/:id': async (req, res, { p }) => { await contas.remover(Number(p.id)); json(res, { ok: true }); },
+    'POST /api/contas/:id/recebe': async (req, res, { p }) => { contas.definirRecebe(Number(p.id), JSON.parse(await corpo(req, 1e3)).recebe === true); json(res, { ok: true }); },
     'POST /api/atualizar': async (req, res) => { await indice.sincronizarTodas(); json(res, { ok: true }); },
     'GET /api/fotos': (req, res, { q }) => {
       const antes = q.get('antes')?.split(',');

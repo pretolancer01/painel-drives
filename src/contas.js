@@ -62,7 +62,7 @@ export function criarContas({ banco, cofre, google }) {
   return {
     conta, chamar, json, atualizarEspaco,
     todas: () => banco.todos('select * from contas order by id'),
-    listar: () => banco.todos('select id, email, nome, estado, limite, uso, sincronizada_em, erro, (select count(*) from arquivos a where a.conta_id = contas.id) as arquivos from contas order by id'),
+    listar: () => banco.todos('select id, email, nome, estado, limite, uso, sincronizada_em, erro, recebe, (select count(*) from arquivos a where a.conta_id = contas.id) as arquivos from contas order by id'),
 
     iniciarLogin(redirect) {
       for (const [k, v] of logins) if (v.expira < Date.now()) logins.delete(k);
@@ -88,14 +88,18 @@ export function criarContas({ banco, cofre, google }) {
       const r = await google.pedir(`${google.urls.api}/about?fields=user(emailAddress,displayName),storageQuota`, { headers: { authorization: `Bearer ${t.access_token}` } });
       if (!r.ok) throw await falhaDoGoogle(r);
       const { user, storageQuota: q = {} } = await r.json();
-      banco.rodar(`insert into contas (email, nome, refresh, limite, uso, espaco_em) values (?, ?, ?, ?, ?, ?)
+      banco.rodar(`insert into contas (email, nome, refresh, limite, uso, espaco_em, recebe) values (?, ?, ?, ?, ?, ?, ?)
         on conflict (email) do update set nome = excluded.nome, refresh = excluded.refresh, limite = excluded.limite,
         uso = excluded.uso, espaco_em = excluded.espaco_em, estado = 'ativa', erro = null`,
-      user.emailAddress.toLowerCase(), user.displayName || null, cofre.fechar(t.refresh_token), q.limit ? Number(q.limit) : null, Number(q.usage || 0), Date.now());
+      user.emailAddress.toLowerCase(), user.displayName || null, cofre.fechar(t.refresh_token), q.limit ? Number(q.limit) : null, Number(q.usage || 0), Date.now(),
+      // conta de escola ou empresa: o Google informa o espaço da instituição inteira, e o acesso pode acabar
+      user.emailAddress.toLowerCase().endsWith('@gmail.com') ? 1 : 0);
       const { id } = banco.um('select id from contas where email = ?', user.emailAddress.toLowerCase());
       acessos.set(id, { token: t.access_token, expira: Date.now() + (t.expires_in - 120) * 1000 });
       return id;
     },
+
+    definirRecebe(id, sim) { conta(id); banco.rodar('update contas set recebe = ? where id = ?', sim ? 1 : 0, id); },
 
     async remover(id) {
       const c = conta(id);

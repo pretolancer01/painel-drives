@@ -7,7 +7,7 @@ import { criarDriveFalso } from './drive-falso.js';
 
 export const CREDENCIAL = JSON.stringify({ installed: { client_id: 'id-de-teste', client_secret: 'segredo-de-teste' } });
 
-export async function ambiente(t, emails = { 'a@teste': {}, 'b@teste': {} }) {
+export async function ambiente(t, emails = { 'a@gmail.com': {}, 'b@gmail.com': {} }) {
   const drive = await criarDriveFalso();
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'painel-'));
   const chave = crypto.randomBytes(32);

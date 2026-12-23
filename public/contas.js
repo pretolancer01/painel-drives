@@ -22,14 +22,22 @@ export async function contas(alvo, estado, vivo, mudou) {
   partes.push(...(l.length ? [el('ul', { className: 'lista' }, ...l.map((c) => {
     const cheia = c.limite ? Math.min(c.uso / c.limite, 1) : 0;
     const novo = c.estado !== 'ativa';
+    const instituicao = !c.email.endsWith('@gmail.com');
     return el('li', { className: 'conta' }, el('strong', { textContent: c.email }),
       el('small', { textContent: c.limite ? `${tamanho(Math.max(c.limite - c.uso, 0))} livres de ${tamanho(c.limite)}` : `${tamanho(c.uso)} usados` }),
       el('progress', { max: 1, value: cheia, ariaLabel: 'Espaço usado' }),
+      instituicao ? el('small', { textContent: 'Este é o espaço da instituição inteira, não só o seu.' }) : null,
+      el('small', { textContent: c.recebe ? 'Recebe fotos novas: sim' : 'Recebe fotos novas: não (só ver e baixar)' }),
       novo ? el('small', { className: 'ruim', textContent: `O Google pediu para entrar de novo.${estado.local ? '' : ' Faça isso no computador.'}` })
         : c.erro ? el('small', { className: 'ruim', textContent: c.erro })
           : el('small', { textContent: c.sincronizada_em ? `Atualizada em ${quando(c.sincronizada_em)}` : `Lendo os arquivos… ${c.arquivos.toLocaleString('pt-BR')} até agora` }),
       el('div', { className: 'acoes' },
         novo && estado.local ? el('button', { className: 'botao', textContent: 'Entrar de novo', onclick: ligar }) : null,
+        el('button', { className: 'botao leve', textContent: c.recebe ? 'Não receber fotos' : 'Receber fotos', onclick: tentar(async () => {
+          if (!c.recebe && instituicao && !confirm('A instituição pode ver os arquivos e encerrar esta conta. Enviar fotos novas para ela mesmo assim?')) return;
+          await api('POST', `/api/contas/${c.id}/recebe`, { recebe: !c.recebe });
+          mudou(); refazer();
+        }) }),
         el('button', { className: 'botao perigo', textContent: 'Tirar do painel', onclick: tentar(async () => {
           if (!confirm(`Tirar ${c.email} do painel? Os arquivos continuam no Google Drive.`)) return;
           await api('DELETE', `/api/contas/${c.id}`);

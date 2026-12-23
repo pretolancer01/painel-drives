@@ -75,11 +75,11 @@ test('cookie é protegido e exige HTTPS fora do PC', async (t) => {
 test('baixa com o nome certo, em pedaços, e PDF para documentos do Google', async (t) => {
   const a = await ligado(t);
   await a.criarSenha();
-  const id = a.ids['a@teste'];
+  const id = a.ids['a@gmail.com'];
   const bytes = crypto.randomBytes(5000);
-  const f = a.drive.por('a@teste', { name: 'Vídeo "ação" 🎬.mp4', mimeType: 'video/mp4' }, bytes);
-  const doc = a.drive.por('a@teste', { name: 'Ata', mimeType: 'application/vnd.google-apps.document' });
-  const html = a.drive.por('a@teste', { name: 'x.html', mimeType: 'text/html' }, Buffer.from('<script>1</script>'));
+  const f = a.drive.por('a@gmail.com', { name: 'Vídeo "ação" 🎬.mp4', mimeType: 'video/mp4' }, bytes);
+  const doc = a.drive.por('a@gmail.com', { name: 'Ata', mimeType: 'application/vnd.google-apps.document' });
+  const html = a.drive.por('a@gmail.com', { name: 'x.html', mimeType: 'text/html' }, Buffer.from('<script>1</script>'));
   await a.painel.indice.sincronizarTodas();
   const r = await a.pedir('GET', `/api/arquivos/${id}/${f.id}/baixar`);
   assert.ok(r.dados.equals(bytes));
@@ -93,10 +93,10 @@ test('baixa com o nome certo, em pedaços, e PDF para documentos do Google', asy
 });
 
 test('arquivo antigo nunca é apagado; o enviado pelo painel vai para a lixeira', async (t) => {
-  const a = await ligado(t, { 'a@teste': {} });
+  const a = await ligado(t, { 'a@gmail.com': {} });
   await a.criarSenha();
-  const id = a.ids['a@teste'];
-  const antigo = a.drive.por('a@teste', { name: 'antigo.jpg' });
+  const id = a.ids['a@gmail.com'];
+  const antigo = a.drive.por('a@gmail.com', { name: 'antigo.jpg' });
   await a.painel.indice.sincronizar(id);
   const antes = a.drive.pedidos.length;
   assert.equal((await a.pedir('POST', `/api/arquivos/${id}/${antigo.id}/lixeira`)).status, 403);
@@ -106,7 +106,7 @@ test('arquivo antigo nunca é apagado; o enviado pelo painel vai para a lixeira'
   assert.equal((await a.pedir('PUT', `/api/envios/${e.id}?inicio=0`, { corpo: bytes })).json.estado, 'conferido');
   const novo = a.painel.indice.fotos().itens.find((f) => f.nome === 'n.jpg');
   assert.equal((await a.pedir('POST', `/api/arquivos/${id}/${novo.id}/lixeira`)).status, 200);
-  assert.equal(a.drive.contas.get('a@teste').arquivos.get(novo.id).trashed, true);
+  assert.equal(a.drive.contas.get('a@gmail.com').arquivos.get(novo.id).trashed, true);
   assert.equal(antigo.trashed, false);
 });
 

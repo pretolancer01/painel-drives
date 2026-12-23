@@ -79,7 +79,7 @@ test('arquivo que chega diferente nunca aparece como enviado', async (t) => {
 test('avisa quando o arquivo já existe em qualquer conta', async (t) => {
   const a = await ambiente(t);
   const bytes = crypto.randomBytes(1000);
-  a.drive.por('b@teste', { name: 'antiga.jpg' }, bytes);
+  a.drive.por('b@gmail.com', { name: 'antiga.jpg' }, bytes);
   await a.painel.indice.sincronizarTodas();
   const pedido = { ...dados, tamanho: 1000 };
   assert.deepEqual(await a.painel.envio.iniciar(pedido), { conferirMd5: true });
@@ -89,26 +89,47 @@ test('avisa quando o arquivo já existe em qualquer conta', async (t) => {
 
 test('escolhe a conta com mais espaço, respeita a reserva e o que já está sendo enviado', async (t) => {
   const M = 1024 * 1024;
-  const a = await ambiente(t, { 'a@teste': { limite: RESERVA + 30 * M }, 'b@teste': { limite: RESERVA + 50 * M } });
+  const a = await ambiente(t, { 'a@gmail.com': { limite: RESERVA + 30 * M }, 'b@gmail.com': { limite: RESERVA + 50 * M } });
   const pedir = (nome, tamanho) => a.painel.envio.iniciar({ ...dados, nome, tamanho });
-  assert.equal((await pedir('1', 40 * M)).conta, 'b@teste');
-  assert.equal((await pedir('2', 20 * M)).conta, 'a@teste');
+  assert.equal((await pedir('1', 40 * M)).conta, 'b@gmail.com');
+  assert.equal((await pedir('2', 20 * M)).conta, 'a@gmail.com');
   await assert.rejects(pedir('3', 20 * M), { codigo: 'sem-espaco' });
   await assert.rejects(pedir('vazio', 0), { codigo: 'vazio' });
 });
 
 test('dois envios ao mesmo tempo criam uma pasta só e não contam o mesmo espaço', async (t) => {
   const M = 1024 * 1024;
-  const a = await ambiente(t, { 'a@teste': { limite: RESERVA + 30 * M }, 'b@teste': { limite: RESERVA + 30 * M } });
+  const a = await ambiente(t, { 'a@gmail.com': { limite: RESERVA + 30 * M }, 'b@gmail.com': { limite: RESERVA + 30 * M } });
   const l = await Promise.all(['x', 'y'].map((nome) => a.painel.envio.iniciar({ ...dados, nome, tamanho: 20 * M })));
-  assert.deepEqual(l.map((e) => e.conta).sort(), ['a@teste', 'b@teste']);
+  assert.deepEqual(l.map((e) => e.conta).sort(), ['a@gmail.com', 'b@gmail.com']);
   await Promise.all(['p', 'q', 'r'].map((nome) => a.painel.envio.iniciar({ ...dados, nome, tamanho: M })));
   for (const c of a.drive.contas.values()) assert.equal([...c.arquivos.values()].filter((f) => f.name === 'Painel Drives').length, 1);
 });
 
 test('pasta apagada no Drive é recriada', async (t) => {
-  const a = await ambiente(t, { 'a@teste': {} });
+  const a = await ambiente(t, { 'a@gmail.com': {} });
   await a.painel.envio.iniciar({ ...dados, nome: '1', tamanho: 10 });
-  for (const f of a.drive.contas.get('a@teste').arquivos.values()) f.trashed = true;
+  for (const f of a.drive.contas.get('a@gmail.com').arquivos.values()) f.trashed = true;
   assert.equal((await a.painel.envio.iniciar({ ...dados, nome: '2', tamanho: 10 })).estado, 'enviando');
+});
+
+test('conta de instituição só recebe fotos novas se o dono liberar', async (t) => {
+  const a = await ambiente(t, { 'eu@gmail.com': {}, 'eu@faculdade.edu.br': { limite: 1e14 } });
+  const inst = a.ids['eu@faculdade.edu.br'];
+  const pedir = (nome) => a.painel.envio.iniciar({ ...dados, nome, tamanho: 10 });
+  assert.deepEqual(a.painel.contas.listar().map((c) => c.recebe), [1, 0]);
+  assert.equal((await pedir('1')).conta, 'eu@gmail.com');
+  a.painel.contas.definirRecebe(inst, true);
+  assert.equal((await pedir('2')).conta, 'eu@faculdade.edu.br');
+  await a.ligar('eu@faculdade.edu.br'); // entrar de novo mantém a escolha
+  assert.equal(a.painel.contas.listar()[1].recebe, 1);
+  for (const id of Object.values(a.ids)) a.painel.contas.definirRecebe(id, false);
+  await assert.rejects(pedir('3'), { codigo: 'sem-espaco' });
+});
+
+test('banco criado antes da escolha por conta é atualizado sem perder contas', async (t) => {
+  const a = await ambiente(t, { 'eu@gmail.com': {}, 'eu@faculdade.edu.br': {} });
+  a.painel.banco.rodar('alter table contas drop column recebe');
+  a.reiniciar();
+  assert.deepEqual(a.painel.contas.listar().map((c) => c.recebe), [1, 0]);
 });

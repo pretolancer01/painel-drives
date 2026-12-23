@@ -7,7 +7,7 @@ import { png } from './png.js';
 const GB = 1024 ** 3;
 const drive = await criarDriveFalso({ miniatura: (f) => { const h = crypto.createHash('md5').update(f?.id || '').digest(); return png(96, (x, y) => [h[0] * (1 - y) + h[3] * y, h[1] * (1 - x) + h[4] * x, h[2]].map((v) => v & 255)); } });
 for (let c = 1; c <= 6; c++) {
-  const email = `conta${c}@exemplo.com`;
+  const email = `conta${c}@gmail.com`;
   drive.adicionarConta(email, { uso: c * 1.9 * GB });
   const p = drive.por(email, { name: 'Família', mimeType: drive.PASTA });
   for (let i = 0; i < 60; i++) drive.por(email, { name: `IMG_${c}${String(i).padStart(3, '0')}.jpg`, parents: [i % 3 ? p.id : `raiz-${email}`], createdTime: new Date(Date.now() - (i * 7 + c) * 3600000).toISOString() }, crypto.randomBytes(2000 + i));

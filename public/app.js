@@ -25,9 +25,9 @@ function entrada() {
 
 const espaco = tentar(async () => {
   const { contas: l } = await api('GET', '/api/contas');
-  const com = l.filter((c) => c.limite);
-  $('#espaco').textContent = com.length ? `${tamanho(com.reduce((s, c) => s + Math.max(c.limite - c.uso, 0), 0))} livres de ${tamanho(com.reduce((s, c) => s + c.limite, 0))} em ${l.length} conta(s)` : '';
-  $('#enviar').hidden = !l.some((c) => c.estado === 'ativa');
+  const com = l.filter((c) => c.limite && c.recebe);
+  $('#espaco').textContent = com.length ? `${tamanho(com.reduce((s, c) => s + Math.max(c.limite - c.uso, 0), 0))} livres de ${tamanho(com.reduce((s, c) => s + c.limite, 0))} em ${com.length} conta(s)` : '';
+  $('#enviar').hidden = !l.some((c) => c.estado === 'ativa' && c.recebe);
 });
 
 const mostrar = tentar(async () => {

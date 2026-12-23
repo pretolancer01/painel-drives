@@ -25,14 +25,14 @@ export function criarEnvio({ banco, cofre, contas, indice, urls }) {
   const resumo = (e) => ({ id: e.id, estado: e.estado, erro: e.erro, conta: contas.conta(e.conta_id).email, tamanho: e.tamanho, proximo: Math.min(e.no_google, e.no_md5) });
 
   async function escolherConta(tamanho, fora = []) {
-    const ativas = contas.todas().filter((c) => c.estado === 'ativa' && !fora.includes(c.id));
+    const ativas = contas.todas().filter((c) => c.estado === 'ativa' && c.recebe && !fora.includes(c.id));
     await Promise.allSettled(ativas.filter((c) => c.espaco_em < Date.now() - 60000).map((c) => contas.atualizarEspaco(c.id)));
     banco.rodar('delete from envios where criado_em < ?', Date.now() - SEMANA);
-    const opcoes = contas.todas().filter((c) => c.estado === 'ativa' && !fora.includes(c.id)).map((c) => {
+    const opcoes = contas.todas().filter((c) => c.estado === 'ativa' && c.recebe && !fora.includes(c.id)).map((c) => {
       const pendente = banco.um("select coalesce(sum(tamanho), 0) as n from envios where conta_id = ? and estado = 'enviando'", c.id).n;
       return { id: c.id, livre: c.limite === null ? Infinity : c.limite - c.uso - pendente - RESERVA };
     }).filter((c) => c.livre >= tamanho).sort((a, b) => b.livre - a.livre);
-    if (!opcoes.length) throw new ErroPainel(507, 'sem-espaco', 'Nenhuma conta tem espaço para este arquivo.');
+    if (!opcoes.length) throw new ErroPainel(507, 'sem-espaco', 'Nenhuma conta liberada para fotos novas tem espaço para este arquivo.');
     return opcoes[0].id;
   }
 
