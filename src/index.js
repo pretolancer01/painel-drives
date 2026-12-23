@@ -31,7 +31,7 @@ for (const s of [painel.servidor, painel.servidorExterno]) {
     console.error(e.code === 'EADDRINUSE' ? 'O painel já está ligado, ou outro programa usa a mesma porta.' : e);
     process.exit(1);
   });
-  s.requestTimeout = 15 * 60000; // tempo para receber uma parte de 8 MB em internet lenta
+  s.requestTimeout = 3 * 3600000; // o atalho do iPhone manda um vídeo inteiro em um pedido só
 }
 painel.servidorExterno.maxConnections = 200;
 painel.servidorExterno.listen(PORTA_EXTERNA, '127.0.0.1');

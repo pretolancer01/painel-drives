@@ -1,9 +1,10 @@
+import { textoDoUltimo } from './atalho.js';
 import { contas } from './contas.js';
 import { iniciarEnvios } from './enviar.js';
 import { fotos } from './galeria.js';
 import { arquivos } from './pastas.js';
-import { encerrar } from './selecao.js';
-import { $, api, el, tamanho, tentar } from './util.js';
+import { encerrar, selecionando } from './selecao.js';
+import { $, api, el, recado, tamanho, tentar } from './util.js';
 
 let estado;
 let vez = 0;
@@ -54,6 +55,17 @@ else {
   $('#busca').addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(mostrar, 350); });
   iniciarEnvios(() => { espaco(); if (!location.hash || location.hash === '#fotos') mostrar(); });
   addEventListener('espaco', espaco);
+  // ao voltar para o painel, mostra o que o atalho do iPhone mandou nesse meio-tempo
+  let visto = (await api('GET', '/api/atalhos').catch(() => ({}))).ultimo?.quando || 0;
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden) return;
+    const { ultimo } = await api('GET', '/api/atalhos').catch(() => ({}));
+    if (!ultimo || ultimo.quando === visto) return;
+    visto = ultimo.quando;
+    recado(textoDoUltimo(ultimo));
+    espaco();
+    if ((!location.hash || location.hash === '#fotos') && !selecionando() && !document.querySelector('dialog[open]')) mostrar();
+  });
   espaco();
   mostrar();
 }

@@ -26,7 +26,7 @@ async function corpo(req, limite) {
   return Buffer.concat(partes);
 }
 
-export function criarServidor({ banco, cofre, senha, contas, indice, envio, arquivos, aparelhos, porta, externo = false, enderecoExterno = () => null }) {
+export function criarServidor({ banco, cofre, senha, contas, indice, envio, arquivos, aparelhos, atalho, porta, externo = false, enderecoExterno = () => null }) {
   const daCasa = () => [`127.0.0.1:${porta()}`, `localhost:${porta()}`];
   // local = navegador deste PC. O que vem de fora chega por outra porta, que nunca é local.
   const ehLocal = (req) => !externo && daCasa().includes(req.headers.host) && !Object.keys(req.headers).some((c) => /^(x-forwarded-|tailscale-)/.test(c));
@@ -87,6 +87,11 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
       const { codigo, expira } = aparelhos.convidar();
       json(res, { link: `${enderecoExterno()}/parear#${codigo}`, expira });
     },
+    'POST /api/atalhos': (req, res) => {
+      if (!enderecoExterno()) throw new ErroPainel(409, 'sem-endereco', 'O endereço da internet ainda não está ligado.');
+      json(res, { link: `${enderecoExterno()}/api/atalho?k=${aparelhos.criarAtalho()}` });
+    },
+    'GET /api/atalhos': (req, res) => json(res, { ultimo: atalho.ultimo() }),
     'GET /api/aparelhos': (req, res) => json(res, { aparelhos: aparelhos.listar() }),
     'DELETE /api/aparelhos/:id': (req, res, { p }) => { soNoPc(req); aparelhos.bloquear(Number(p.id)); json(res, { ok: true }); },
     'GET /api/contas': (req, res) => json(res, { contas: contas.listar(), lendo: indice.lendo() }),
@@ -136,6 +141,13 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
     // impede que outro site use um domínio próprio apontando para este servidor
     if (externo ? !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net(:\d+)?$/i.test(host) : !daCasa().includes(host)) throw new ErroPainel(421, 'endereco', 'Endereço não reconhecido.');
     const url = new URL(req.url, 'http://painel');
+    if (externo && url.pathname === '/api/atalho') { // app Atalhos do iPhone: sem cookie, com chave que só envia
+      if (req.method !== 'POST' || !aparelhos.valido(url.searchParams.get('k'), 'atalho')) {
+        res.setHeader('connection', 'close');
+        throw new ErroPainel(403, 'aparelho', 'Chave do atalho recusada. Crie outra no painel, na aba Contas.');
+      }
+      try { return json(res, { resultado: await atalho.receber(req) }); } catch (e) { res.setHeader('connection', 'close'); throw e; }
+    }
     if (externo) {
       const token = aparelho(req);
       if (aparelhos.valido(token)) { if (url.pathname === '/api/estado') res.setHeader('set-cookie', lembrar(token)); }

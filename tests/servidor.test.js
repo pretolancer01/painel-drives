@@ -231,3 +231,72 @@ test('código de convite vencido é recusado', async (t) => {
   hora += 20 * 60000 + 1;
   assert.throws(() => ap.parear(codigo, 'x'), { codigo: 'convite' });
 });
+
+const formulario = (bytes, nome = 'IMG_0001.HEIC', mime = 'image/heic') => Buffer.concat([Buffer.from(`--xyz\r\nContent-Disposition: form-data; name="foto"; filename="${nome}"\r\nContent-Type: ${mime}\r\n\r\n`), bytes, Buffer.from('\r\n--xyz--\r\n')]);
+async function comAtalho(t, emails = { 'a@gmail.com': {} }) {
+  const a = await ligado(t, emails);
+  await a.criarSenha();
+  const u = new URL((await a.pedir('POST', '/api/atalhos', { cab: a.fora })).json.link);
+  a.caminho = u.pathname + u.search;
+  a.k = u.searchParams.get('k');
+  a.atalho = (corpo, tipo = 'multipart/form-data; boundary=xyz', caminho = a.caminho) => a.pedir('POST', caminho, { cab: { host: 'pc.rede.ts.net', 'content-type': tipo, 'content-length': corpo.length, 'x-painel': '' }, externo: true, cookie: '', corpo });
+  a.no = () => [...a.drive.contas.values()].flatMap((c) => [...c.arquivos.values()]).filter((f) => f.appProperties?.painel === '1' && !f.trashed);
+  return a;
+}
+
+test('atalho do iPhone: formulário e arquivo direto chegam inteiros, com nome, tipo e data', async (t) => {
+  const a = await comAtalho(t);
+  const foto = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic....2024:05:06 07:08:09'), crypto.randomBytes(9e6), Buffer.from('\r\n--xyz')]);
+  assert.deepEqual((await a.atalho(formulario(foto, 'Praia é 1.HEIC'))).json, { resultado: 'ok' });
+  const [f] = a.no();
+  assert.ok(f.dados.equals(foto));
+  assert.deepEqual([f.name, f.mimeType, f.createdTime], ['Praia é 1.HEIC', 'image/heic', new Date(2024, 4, 6, 7, 8, 9).toISOString()]);
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), crypto.randomBytes(1000)]);
+  assert.equal((await a.atalho(jpg, 'application/octet-stream')).json.resultado, 'ok');
+  assert.match(a.no().find((x) => x.mimeType === 'image/jpeg').name, /^iPhone .*\.jpg$/);
+  assert.equal((await a.atalho(formulario(foto))).json.resultado, 'repetidas');
+  assert.equal(a.no().length, 2);
+  const { quando, ...u } = (await a.pedir('GET', '/api/atalhos')).json.ultimo;
+  assert.deepEqual(u, { ok: 2, repetidas: 1, falhas: 0, erro: null });
+});
+
+test('atalho do iPhone: vídeo grande passa em partes e não se repete', async (t) => {
+  const a = await comAtalho(t);
+  const video = Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from('ftypqt  '), crypto.randomBytes(70 * 1024 * 1024)]);
+  a.drive.falhas.envio = [null, 'metade', 'depois'];
+  assert.equal((await a.atalho(formulario(video, 'IMG_9.MOV', 'video/quicktime'))).json.resultado, 'ok');
+  assert.ok(a.no()[0].dados.equals(video));
+  assert.equal((await a.atalho(formulario(video, 'IMG_9.MOV', 'video/quicktime'))).json.resultado, 'repetidas');
+  assert.equal(a.no().length, 1);
+});
+
+test('atalho do iPhone: várias fotos juntas, vazio ou cortado não viram arquivo estragado', async (t) => {
+  const a = await comAtalho(t);
+  const um = formulario(Buffer.from('aaa'));
+  assert.equal((await a.atalho(Buffer.concat([um.subarray(0, -4), Buffer.from('\r\nContent-Disposition: form-data; name="b"; filename="b.jpg"\r\n\r\nbbb\r\n--xyz--\r\n')]))).status, 400);
+  assert.equal((await a.atalho(formulario(Buffer.alloc(0)))).status, 400);
+  assert.equal((await a.atalho(Buffer.from('oi'))).status, 400);
+  await assert.rejects(new Promise((ok, erro) => {
+    const r = http.request({ port: a.painel.servidorExterno.address().port, host: '127.0.0.1', method: 'POST', path: a.caminho, headers: { host: 'pc.rede.ts.net', 'content-type': 'image/jpeg', 'content-length': 5000 } }, ok);
+    r.on('error', erro);
+    r.write('metade', () => setTimeout(() => r.destroy(new Error('caiu')), 50));
+  }), /caiu/);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(a.no().length, 0);
+  assert.equal(a.painel.atalho.ultimo().falhas, 4);
+});
+
+test('a chave do atalho só envia, só pela porta pública, e pode ser bloqueada', async (t) => {
+  const a = await comAtalho(t);
+  const foto = formulario(Buffer.from('foto'));
+  for (const c of ['/api/atalho', '/api/atalho?k=', '/api/atalho?k=inventada', `/api/atalho?k=${a.aparelho.split('=')[1]}`]) assert.equal((await a.atalho(foto, undefined, c)).status, 403, c);
+  // como cookie de aparelho, ou em outra rota, não abre nada
+  assert.equal((await a.pedir('GET', '/api/fotos', { cab: a.fora, cookie: `${a.cookie}; aparelho=${a.k}` })).status, 403);
+  assert.equal((await a.pedir('GET', a.caminho, { cab: a.fora, cookie: '' })).status, 403);
+  assert.equal((await a.pedir('GET', `/api/fotos?k=${a.k}`, { cab: a.fora, cookie: '' })).status, 403);
+  assert.equal((await a.pedir('POST', '/api/atalhos', { cab: a.fora, cookie: a.aparelho })).status, 401); // criar chave exige a senha
+  const { id } = (await a.pedir('GET', '/api/aparelhos')).json.aparelhos.find((x) => x.tipo === 'atalho');
+  await a.pedir('DELETE', `/api/aparelhos/${id}`);
+  assert.equal((await a.atalho(foto)).status, 403);
+  assert.equal(a.no().length, 0);
+});

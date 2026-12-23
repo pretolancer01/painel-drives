@@ -9,7 +9,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; min-height: 4
 .botao { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; border-radius: 12px; background: var(--cor); color: var(--na-cor); font-weight: 600; text-decoration: none; cursor: pointer; }
 .botao.leve { background: none; color: var(--cor); border: 1px solid var(--linha); }
 .botao.perigo { background: none; color: var(--erro); border: 1px solid var(--linha); }
-input[type=search], input[type=password] { width: 100%; min-height: 48px; padding: 0 16px; border: 1px solid var(--linha); border-radius: 12px; background: var(--caixa); }
+input[type=search], input[type=password], input[type=text] { width: 100%; min-height: 48px; padding: 0 16px; border: 1px solid var(--linha); border-radius: 12px; background: var(--caixa); }
 header { position: sticky; top: 0; z-index: 2; background: var(--fundo); padding: calc(12px + env(safe-area-inset-top)) 12px 0; border-bottom: 1px solid var(--linha); }
 #espaco { color: var(--fraco); font-size: 14px; padding: 8px 4px 0; }
 nav { display: flex; }
@@ -64,3 +64,6 @@ dialog.caixa h2 { margin-top: 0; font-size: 18px; }
 .foto[aria-pressed=true] { outline: 4px solid var(--cor); outline-offset: -4px; }
 .foto[aria-pressed=true]::after, .linha[aria-pressed=true]::after { content: "✓"; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--cor); color: var(--na-cor); font-weight: 700; }
 .foto[aria-pressed=true]::after { position: absolute; top: 6px; right: 6px; }
+summary { min-height: 44px; display: flex; align-items: center; color: var(--cor); font-weight: 600; cursor: pointer; }
+ol li { margin: 8px 0; }
+#conteudo details input { margin-top: 10px; }

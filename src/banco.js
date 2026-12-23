@@ -8,7 +8,7 @@ export function abrirBanco(caminho) {
     create table if not exists ajustes (chave text primary key, valor text not null);
     create table if not exists sessoes (hash text primary key, expira integer not null);
     create table if not exists aparelhos (
-      id integer primary key autoincrement, nome text not null, hash text not null unique, criado_em integer not null, visto_em integer not null
+      id integer primary key autoincrement, nome text not null, hash text not null unique, criado_em integer not null, visto_em integer not null, tipo text not null default 'tela'
     );
     create table if not exists contas (
       id integer primary key autoincrement,
@@ -43,6 +43,7 @@ export function abrirBanco(caminho) {
     db.exec("alter table contas add column recebe integer not null default 1; update contas set recebe = 0 where email not like '%@gmail.com'");
   }
   if (!db.prepare('pragma table_info(contas)').all().some((c) => c.name === 'apaga')) db.exec('alter table contas add column apaga integer not null default 0');
+  if (!db.prepare('pragma table_info(aparelhos)').all().some((c) => c.name === 'tipo')) db.exec("alter table aparelhos add column tipo text not null default 'tela'");
   const prontas = new Map();
   const p = (sql) => {
     if (!prontas.has(sql)) prontas.set(sql, db.prepare(sql));

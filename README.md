@@ -21,7 +21,7 @@ Este repositório contém **apenas código**. Senha, credencial e autorizações
 6. Na primeira vez, o atalho abre uma página do Tailscale: entre na sua conta e autorize o aparelho `painel-drives`. Ele cria o endereço da internet (Tailscale Funnel), separado de qualquer Tailscale já instalado no computador.
 7. Na aba **Contas**, clique em **Autorizar celular** e aponte a câmera do celular para o QR code. No Android, instale o aplicativo. No iPhone (iOS 16.4 ou mais novo), adicione à tela de início e autorize **pelo ícone**, porque ele não divide a autorização com o Safari.
 
-O endereço fica visível na internet, mas quem não tem um celular autorizado é recusado antes da tela de senha. Perdeu o celular? Clique em **Bloquear**, na aba **Contas** do computador.
+O endereço fica visível na internet, mas quem não tem um celular autorizado é recusado antes da tela de senha. No iPhone, a aba **Contas** também ensina a montar um atalho para enviar pelo Compartilhar do app Fotos; a chave dele só envia, não vê nem apaga. Perdeu o celular? Clique em **Bloquear**, na aba **Contas** do computador.
 
 Use somente contas que já são suas.
 

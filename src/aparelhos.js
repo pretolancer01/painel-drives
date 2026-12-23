@@ -23,13 +23,19 @@ export function criarAparelhos({ banco, agora = Date.now }) {
       banco.rodar('insert into aparelhos (nome, hash, criado_em, visto_em) values (?, ?, ?, ?)', String(nome || 'Celular').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Celular', hash(token), agora(), agora());
       return token;
     },
-    valido(token) {
-      const a = token && banco.um('select id, visto_em from aparelhos where hash = ?', hash(token));
+    // chave do app Atalhos: só serve para enviar, nunca para ver ou apagar
+    criarAtalho() {
+      const token = crypto.randomBytes(32).toString('base64url');
+      banco.rodar("insert into aparelhos (nome, hash, criado_em, visto_em, tipo) values ('Atalho do iPhone (só envia)', ?, ?, ?, 'atalho')", hash(token), agora(), agora());
+      return token;
+    },
+    valido(token, tipo = 'tela') {
+      const a = token && banco.um('select id, visto_em from aparelhos where hash = ? and tipo = ?', hash(token), tipo);
       if (!a) return false;
       if (a.visto_em < agora() - 60000) banco.rodar('update aparelhos set visto_em = ? where id = ?', agora(), a.id);
       return true;
     },
-    listar: () => banco.todos('select id, nome, criado_em, visto_em from aparelhos order by visto_em desc'),
+    listar: () => banco.todos('select id, nome, tipo, criado_em, visto_em from aparelhos order by visto_em desc'),
     bloquear: (id) => banco.rodar('delete from aparelhos where id = ?', id),
   };
 }

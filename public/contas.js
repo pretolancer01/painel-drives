@@ -1,3 +1,4 @@
+import { mostrarAtalho } from './atalho.js';
 import { api, el, quando, recado, tamanho, tentar } from './util.js';
 
 function desenharQr(texto) {
@@ -98,6 +99,9 @@ export async function contas(alvo, estado, vivo, mudou) {
   const celulares = el('div');
   partes.push(el('h2', { textContent: 'Celulares autorizados' }), celulares);
   mostrarCelulares(celulares, estado, vivo).catch((e) => recado(e.message));
+  const atalho = el('div');
+  partes.push(el('h2', { textContent: 'Enviar direto da galeria do iPhone' }), atalho);
+  mostrarAtalho(atalho).catch((e) => recado(e.message));
   partes.push(el('div', { className: 'acoes' }, el('button', { className: 'botao leve', textContent: 'Sair', onclick: tentar(async () => { await api('POST', '/api/sair'); location.reload(); }) })));
   alvo.replaceChildren(...partes);
   if (lendo) setTimeout(() => vivo() && refazer(), 3000);
