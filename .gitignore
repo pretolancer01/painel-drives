@@ -1,0 +1,10 @@
+node_modules/
+dados/
+*.db
+*.db-*
+*.log
+.env
+.env.*
+client_secret*.json
+credencia*.json
+token*.json
