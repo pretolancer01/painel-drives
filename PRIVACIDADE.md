@@ -7,8 +7,7 @@ O Painel Drives é um programa de uso pessoal. Ele roda no computador do própri
 ## O que o programa acessa
 
 - E-mail, nome e espaço de armazenamento de cada conta ligada.
-- Lista, miniaturas e conteúdo dos arquivos do Google Drive, para mostrar e baixar quando o dono pede (`drive.readonly`).
-- Criação de arquivos e alteração somente dos que foram enviados pelo próprio programa (`drive.file`).
+- Arquivos do Google Drive (permissão `drive`), para mostrar, baixar, enviar e apagar quando o dono pede. O programa só apaga o que o dono escolhe e confirma na tela.
 
 ## Onde os dados ficam
 

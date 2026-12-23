@@ -51,6 +51,7 @@ export async function criarDriveFalso({ miniatura } = {}) {
       const email = f.get('code') || f.get('refresh_token').replace('refresh-', '');
       if (falhas.revogadas.has(email)) return json({ error: 'invalid_grant' }, 400);
       const token = crypto.randomUUID();
+      if (f.get('code')) contas.get(email).total = falhas.escopo.split(' ').includes('https://www.googleapis.com/auth/drive');
       acessos.set(token, email);
       return json({ access_token: token, expires_in: 3600, scope: falhas.escopo, ...(f.get('code') && { refresh_token: `refresh-${email}` }) });
     }
@@ -84,6 +85,13 @@ export async function criarDriveFalso({ miniatura } = {}) {
     if (alvo) {
       const f = c.arquivos.get(decodeURIComponent(alvo[1]));
       if (!f) return erro(404, 'notFound');
+      if (req.method === 'DELETE') { // apaga de vez, como o Google: só com permissão total ou se o app criou
+        if (!c.total && f.appProperties?.painel !== '1') return erro(403, 'appNotAuthorizedToFile');
+        c.arquivos.delete(f.id); c.mudancas.push(f.id); c.uso -= Number(f.size || 0);
+        if (falhas.apagar === 'depois') { falhas.apagar = null; return req.socket.destroy(); }
+        res.writeHead(204);
+        return res.end();
+      }
       if (req.method === 'PATCH') {
         if (f.appProperties?.painel !== '1') return erro(403, 'appNotAuthorizedToFile');
         Object.assign(f, JSON.parse(corpo)); c.mudancas.push(f.id);

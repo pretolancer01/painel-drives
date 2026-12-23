@@ -90,7 +90,12 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
     'GET /api/aparelhos': (req, res) => json(res, { aparelhos: aparelhos.listar() }),
     'DELETE /api/aparelhos/:id': (req, res, { p }) => { soNoPc(req); aparelhos.bloquear(Number(p.id)); json(res, { ok: true }); },
     'GET /api/contas': (req, res) => json(res, { contas: contas.listar(), lendo: indice.lendo() }),
-    'POST /api/contas': (req, res) => { soNoPc(req); json(res, { url: contas.iniciarLogin(`http://127.0.0.1:${porta()}/oauth/retorno`) }); },
+    'POST /api/contas': async (req, res) => {
+      soNoPc(req);
+      const t = await corpo(req, 1e3);
+      const { email } = t.length ? JSON.parse(t) : {};
+      json(res, { url: contas.iniciarLogin(`http://127.0.0.1:${porta()}/oauth/retorno`, typeof email === 'string' ? email : undefined) });
+    },
     'DELETE /api/contas/:id': async (req, res, { p }) => { await contas.remover(Number(p.id)); json(res, { ok: true }); },
     'POST /api/contas/:id/recebe': async (req, res, { p }) => { contas.definirRecebe(Number(p.id), JSON.parse(await corpo(req, 1e3)).recebe === true); json(res, { ok: true }); },
     'POST /api/atualizar': async (req, res) => { await indice.sincronizarTodas(); json(res, { ok: true }); },
@@ -106,7 +111,7 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
     },
     'GET /api/arquivos/:conta/:id/ver': (req, res, { p }) => arquivos.transmitir(req, res, Number(p.conta), p.id, false),
     'GET /api/arquivos/:conta/:id/baixar': (req, res, { p }) => arquivos.transmitir(req, res, Number(p.conta), p.id, true),
-    'POST /api/arquivos/:conta/:id/lixeira': async (req, res, { p }) => { await arquivos.lixeira(Number(p.conta), p.id); json(res, { ok: true }); },
+    'DELETE /api/arquivos/:conta/:id': async (req, res, { p }) => { await arquivos.apagar(Number(p.conta), p.id); json(res, { ok: true }); },
     'POST /api/envios': async (req, res) => json(res, await envio.iniciar(JSON.parse(await corpo(req, 1e5)))),
     'GET /api/envios/:id': async (req, res, { p }) => json(res, await envio.consultar(p.id)),
     'PUT /api/envios/:id': async (req, res, { p, q }) => json(res, await envio.receberParte(p.id, Number(q.get('inicio')), await corpo(req, PARTE))),

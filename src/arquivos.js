@@ -1,4 +1,4 @@
-// Miniatura, visualização, download e lixeira.
+// Miniatura, visualização, download e apagar.
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { falhaDoGoogle } from './contas.js';
@@ -82,12 +82,18 @@ export function criarArquivos({ banco, contas, indice, urls }) {
     await pipeline(Readable.fromWeb(r.body), res).catch(() => res.destroy());
   }
 
-  async function lixeira(conta, id) {
+  // Permanente: não passa pela lixeira do Drive.
+  async function apagar(conta, id) {
     const a = indice.obter(conta, id);
-    if (!a.do_painel) throw new ErroPainel(403, 'protegido', 'Este arquivo não foi enviado pelo painel, por isso não pode ser apagado por aqui.');
-    await contas.json(conta, `${endereco(id)}?fields=id`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"trashed":true}' });
+    const c = contas.conta(conta);
+    if (a.mime === 'application/vnd.google-apps.folder') throw new ErroPainel(400, 'pasta', 'Pastas não podem ser apagadas por aqui, só os arquivos.');
+    if (!a.do_painel && !c.apaga) throw new ErroPainel(403, 'liberar', `Falta liberar o apagar na conta ${c.email}. No computador, abra Contas e clique em "Liberar apagar".`);
+    const r = await contas.chamar(conta, endereco(id), { method: 'DELETE' });
+    if (!r.ok && r.status !== 404) throw await falhaDoGoogle(r); // 404: já não existe mais
+    await r.body?.cancel();
     indice.esquecer(conta, id);
+    contas.liberarEspaco(conta, a.tamanho);
   }
 
-  return { miniatura, transmitir, lixeira };
+  return { miniatura, transmitir, apagar };
 }

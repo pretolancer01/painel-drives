@@ -8,10 +8,8 @@ export const RESERVA = 500 * 1024 * 1024; // o Gmail usa o mesmo espaço da cont
 export const PARTE = 8 * 1024 * 1024; // tamanho de cada parte do envio
 export const MULTIPLO = 256 * 1024; // o Google só aceita partes múltiplas disto
 
-export const PERMISSOES = [
-  'https://www.googleapis.com/auth/drive.readonly',
-  'https://www.googleapis.com/auth/drive.file',
-];
+// permissão total: só com ela o Google deixa apagar arquivos que não foram enviados pelo painel
+export const PERMISSOES = ['https://www.googleapis.com/auth/drive'];
 
 export const URLS = {
   login: 'https://accounts.google.com/o/oauth2/v2/auth',

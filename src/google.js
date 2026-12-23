@@ -55,10 +55,10 @@ export function criarGoogle({ urls, credencial, esperar = pausa }) {
 
   return {
     urls, pedir,
-    urlDeLogin({ redirect, state, desafio }) {
+    urlDeLogin({ redirect, state, desafio, email }) {
       return `${urls.login}?${new URLSearchParams({
         client_id: precisa().id, redirect_uri: redirect, response_type: 'code', scope: PERMISSOES.join(' '),
-        access_type: 'offline', prompt: 'consent select_account', state,
+        access_type: 'offline', prompt: email ? 'consent' : 'consent select_account', ...(email && { login_hint: email }), state,
         code_challenge: desafio, code_challenge_method: 'S256',
       })}`;
     },

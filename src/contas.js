@@ -62,14 +62,14 @@ export function criarContas({ banco, cofre, google }) {
   return {
     conta, chamar, json, atualizarEspaco,
     todas: () => banco.todos('select * from contas order by id'),
-    listar: () => banco.todos('select id, email, nome, estado, limite, uso, sincronizada_em, erro, recebe, (select count(*) from arquivos a where a.conta_id = contas.id) as arquivos from contas order by id'),
+    listar: () => banco.todos('select id, email, nome, estado, limite, uso, sincronizada_em, erro, recebe, apaga, (select count(*) from arquivos a where a.conta_id = contas.id) as arquivos from contas order by id'),
 
-    iniciarLogin(redirect) {
+    iniciarLogin(redirect, email) {
       for (const [k, v] of logins) if (v.expira < Date.now()) logins.delete(k);
       const state = crypto.randomBytes(24).toString('base64url');
       const verificador = crypto.randomBytes(48).toString('base64url');
       const desafio = crypto.createHash('sha256').update(verificador).digest('base64url');
-      const url = google.urlDeLogin({ redirect, state, desafio });
+      const url = google.urlDeLogin({ redirect, state, desafio, email });
       logins.set(state, { verificador, redirect, expira: Date.now() + 10 * 60000 });
       return url;
     },
@@ -83,14 +83,14 @@ export function criarContas({ banco, cofre, google }) {
       const dadas = new Set((t.scope || '').split(' '));
       if (!t.refresh_token || PERMISSOES.some((p) => !dadas.has(p))) {
         await google.revogar(t.access_token);
-        throw new ErroPainel(400, 'permissao', 'Faltou marcar as duas permissões do Google Drive. Tente de novo e marque todas as caixinhas.');
+        throw new ErroPainel(400, 'permissao', 'Faltou marcar a permissão do Google Drive. Tente de novo e marque a caixinha.');
       }
       const r = await google.pedir(`${google.urls.api}/about?fields=user(emailAddress,displayName),storageQuota`, { headers: { authorization: `Bearer ${t.access_token}` } });
       if (!r.ok) throw await falhaDoGoogle(r);
       const { user, storageQuota: q = {} } = await r.json();
-      banco.rodar(`insert into contas (email, nome, refresh, limite, uso, espaco_em, recebe) values (?, ?, ?, ?, ?, ?, ?)
+      banco.rodar(`insert into contas (email, nome, refresh, limite, uso, espaco_em, recebe, apaga) values (?, ?, ?, ?, ?, ?, ?, 1)
         on conflict (email) do update set nome = excluded.nome, refresh = excluded.refresh, limite = excluded.limite,
-        uso = excluded.uso, espaco_em = excluded.espaco_em, estado = 'ativa', erro = null`,
+        uso = excluded.uso, espaco_em = excluded.espaco_em, estado = 'ativa', erro = null, apaga = 1`,
       user.emailAddress.toLowerCase(), user.displayName || null, cofre.fechar(t.refresh_token), q.limit ? Number(q.limit) : null, Number(q.usage || 0), Date.now(),
       // conta de escola ou empresa: o Google informa o espaço da instituição inteira, e o acesso pode acabar
       user.emailAddress.toLowerCase().endsWith('@gmail.com') ? 1 : 0);
@@ -100,6 +100,8 @@ export function criarContas({ banco, cofre, google }) {
     },
 
     definirRecebe(id, sim) { conta(id); banco.rodar('update contas set recebe = ? where id = ?', sim ? 1 : 0, id); },
+
+    liberarEspaco: (id, bytes) => banco.rodar('update contas set uso = max(uso - ?, 0) where id = ?', bytes, id),
 
     async remover(id) {
       const c = conta(id);

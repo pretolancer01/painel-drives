@@ -2,6 +2,7 @@ import { contas } from './contas.js';
 import { iniciarEnvios } from './enviar.js';
 import { fotos } from './galeria.js';
 import { arquivos } from './pastas.js';
+import { encerrar } from './selecao.js';
 import { $, api, el, tamanho, tentar } from './util.js';
 
 let estado;
@@ -33,6 +34,7 @@ const espaco = tentar(async () => {
 const mostrar = tentar(async () => {
   const aba = ['arquivos', 'contas'].find((a) => location.hash === `#${a}`) || 'fotos';
   const minha = ++vez;
+  encerrar();
   const vivo = () => vez === minha;
   document.querySelectorAll('nav button').forEach((b) => (b.dataset.aba === aba ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   $('#busca').hidden = aba === 'contas';
@@ -42,7 +44,7 @@ const mostrar = tentar(async () => {
   else await contas($('#conteudo'), estado, vivo, espaco);
 });
 
-estado = await api('GET', '/api/estado').catch((e) => { document.body.replaceChildren(el('main', { className: 'aviso' }, el('h1', { textContent: 'Painel Drives' }), el('p', { textContent: `${e.message} Confira se ele está ligado e se o Tailscale está conectado.` }))); throw e; });
+estado = await api('GET', '/api/estado').catch((e) => { document.body.replaceChildren(el('main', { className: 'aviso' }, el('h1', { textContent: 'Painel Drives' }), el('p', { textContent: `${e.message} Confira se ele está ligado.` }))); throw e; });
 if (!estado.logado) entrada();
 else {
   $('#painel').hidden = false;
@@ -51,6 +53,7 @@ else {
   let espera;
   $('#busca').addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(mostrar, 350); });
   iniciarEnvios(() => { espaco(); if (!location.hash || location.hash === '#fotos') mostrar(); });
+  addEventListener('espaco', espaco);
   espaco();
   mostrar();
 }

@@ -1,4 +1,6 @@
-import { $, api, el, ehMidia, link, quando, recado, tamanho, tentar } from './util.js';
+import { botaoBaixar } from './iphone.js';
+import { apagar, botaoSelecionar, marcar, selecionando } from './selecao.js';
+import { $, api, el, ehMidia, link, quando, tamanho, tentar } from './util.js';
 
 const dia = (ms) => {
   const d = new Date(ms).toDateString();
@@ -21,18 +23,12 @@ export function abrir(a, aoApagar, vizinho = () => null) {
   meio.addEventListener('touchend', (e) => { const d = x === null ? 0 : e.changedTouches[0].clientX - x; if (Math.abs(d) > 60) ir(d < 0 ? 1 : -1); }, { passive: true });
   v.onkeydown = (e) => { if (e.key === 'ArrowRight') ir(1); if (e.key === 'ArrowLeft') ir(-1); };
   v.onclose = () => v.replaceChildren(); // para o vídeo
-  const lixo = tentar(async () => {
-    if (!confirm(`Mover "${a.nome}" para a lixeira do Google Drive?`)) return;
-    await api('POST', link(a, 'lixeira'));
-    v.close();
-    recado('Movido para a lixeira do Drive.');
-    aoApagar(a);
-  });
+  const lixo = tentar(() => apagar([{ a, remover: () => aoApagar(a) }], () => v.close()));
   v.replaceChildren(meio, el('div', { className: 'barra' }, el('strong', { textContent: a.nome }),
     el('small', { textContent: `${quando(a.data)}${a.tamanho ? ` · ${tamanho(a.tamanho)}` : ''}` }),
     el('div', { className: 'acoes' },
-      el('a', { className: 'botao', href: link(a, 'baixar'), download: a.nome, textContent: 'Baixar' }),
-      a.doPainel ? el('button', { className: 'botao perigo', textContent: 'Lixeira', onclick: lixo }) : null,
+      botaoBaixar(a),
+      el('button', { className: 'botao perigo', textContent: 'Apagar', onclick: lixo }),
       el('button', { className: 'botao leve', textContent: 'Fechar', onclick: () => v.close() }))));
   if (!v.open) v.showModal();
 }
@@ -45,7 +41,7 @@ export function fotos(alvo, busca, vivo) {
   let grade;
   const lista = [];
   const fim = el('div', { className: 'vazio', textContent: 'Carregando…' });
-  alvo.replaceChildren(fim);
+  alvo.replaceChildren(botaoSelecionar(), fim);
   const vizinho = (a, passo) => { const i = lista.indexOf(a); return lista[i + passo]; };
 
   const mais = tentar(async () => {
@@ -57,7 +53,14 @@ export function fotos(alvo, busca, vivo) {
       for (const a of r.itens) {
         const d = dia(a.data);
         if (d !== ultimoDia) { ultimoDia = d; grade = el('div', { className: 'grade' }); fim.before(el('h2', { textContent: d }), grade); }
-        const b = el('button', { className: 'foto', 'aria-label': a.nome, onclick: () => abrir(a, () => { b.remove(); lista.splice(lista.indexOf(a), 1); }, vizinho) });
+        const minha = grade;
+        const remover = () => {
+          b.remove();
+          const i = lista.indexOf(a);
+          if (i >= 0) lista.splice(i, 1);
+          if (!minha.children.length && minha !== grade) { minha.previousElementSibling?.remove(); minha.remove(); }
+        };
+        const b = el('button', { className: 'foto', 'aria-label': a.nome, onclick: () => (selecionando() ? marcar(b, a, remover) : abrir(a, remover, vizinho)) });
         const img = el('img', { loading: 'lazy', alt: '', src: link(a, 'miniatura'), onerror: () => img.replaceWith(el('span', { className: 'nome', textContent: a.nome })) });
         b.append(img);
         if (a.mime.startsWith('video/')) b.append(el('span', { className: 'tempo', textContent: a.duracao ? `${Math.floor(a.duracao / 60000)}:${String(Math.floor(a.duracao / 1000) % 60).padStart(2, '0')}` : 'vídeo' }));

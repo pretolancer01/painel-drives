@@ -1,7 +1,9 @@
 // Aberta pelo QR code. O código fica depois do "#", que o navegador nunca manda na rede.
+// No iPhone, o ícone da tela de início não divide a autorização com o Safari: ele guarda este
+// endereço, com o código, e a autorização é feita dentro do próprio ícone.
 const APK = 'https://github.com/pretolancer01/painel-drives/releases/latest/download/PainelDrives.apk';
 const PACOTE = 'io.github.pretolancer01.paineldrives';
-const codigo = location.hash.slice(1);
+const codigo = location.hash.slice(1) || new URLSearchParams(location.search).get('c') || '';
 const ua = navigator.userAgent;
 const app = /PainelDrivesApp\/\d+ \(([^)]*)\)/.exec(ua);
 const $ = (s) => document.querySelector(s);
@@ -24,7 +26,15 @@ function opcao(texto, classe, href, fazer) {
   $('#opcoes').append(a);
 }
 
-if (!codigo) $('#texto').textContent = 'Gere um QR code no computador, na aba Contas, e aponte a câmera deste celular.';
+const iphone = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+const peloIcone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const jaAutorizado = await fetch('/api/estado').then((r) => r.ok, () => null);
+
+if (jaAutorizado) location.replace('/');
+else if (jaAutorizado === null) {
+  $('#texto').textContent = 'O painel não respondeu. Confira a internet e se o computador está ligado com o Painel Drives aberto.';
+  opcao('Tentar de novo', 'botao', null, () => location.reload());
+} else if (!codigo) $('#texto').textContent = 'Gere um QR code no computador, na aba Contas, e aponte a câmera deste celular.';
 else if (app) {
   $('#texto').textContent = 'Autorizando…';
   await autorizar();
@@ -33,5 +43,16 @@ else if (app) {
   $('#texto').textContent = 'Instale o aplicativo, volte a esta página e toque em "Abrir no aplicativo".';
   opcao('1. Baixar o aplicativo', 'botao', APK);
   opcao('2. Abrir no aplicativo', 'botao', `intent://parear?host=${encodeURIComponent(location.host)}&codigo=${encodeURIComponent(codigo)}#Intent;scheme=paineldrives;package=${PACOTE};end`);
+  opcao('Usar só no navegador', 'botao leve', null, autorizar);
+} else if (iphone && !peloIcone) {
+  history.replaceState(null, '', `/parear?c=${encodeURIComponent(codigo)}#${codigo}`); // vai junto para o ícone
+  $('#texto').textContent = 'Primeiro coloque o ícone do painel no seu iPhone:';
+  const passos = document.createElement('ol');
+  for (const t of ['Toque em Compartilhar, o quadrado com a seta para cima. Em alguns iPhones ele fica no botão "…".', 'Escolha "Adicionar à Tela de Início" e confirme.', 'Abra o Painel Drives pelo ícone novo e toque em "Autorizar e entrar".']) {
+    const li = document.createElement('li');
+    li.textContent = t;
+    passos.append(li);
+  }
+  $('#texto').after(passos);
   opcao('Usar só no navegador', 'botao leve', null, autorizar);
 } else opcao('Autorizar e entrar', 'botao', null, autorizar);

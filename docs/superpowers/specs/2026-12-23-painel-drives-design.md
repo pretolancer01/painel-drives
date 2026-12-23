@@ -67,14 +67,13 @@ Conta 1 · Conta 2 · ... · Conta 6
 - **Fotos:** grade de miniaturas por data (a da câmera; sem ela, a de criação). Fotos e vídeos.
 - **Arquivos:** pastas de cada conta e os demais arquivos.
 - **Contas:** espaço de cada uma e aviso quando precisar entrar de novo.
-- **Foto aberta:** ver, baixar e, se foi enviada pelo painel, mover para a lixeira.
+- **Foto aberta:** ver, baixar apagar para sempre, com confirmação.
 
 ### Permissões no Google
 
-- `drive.readonly`: ver e baixar tudo o que já existe.
-- `drive.file`: criar arquivos e mexer **somente** nos criados pelo painel.
+- `drive`: ver, baixar, enviar e apagar. Trocada em 23/12/2026, a pedido do dono, no lugar de `drive.readonly` + `drive.file`.
 
-Assim é o próprio Google que impede o painel de apagar os arquivos antigos. Apagar significa mandar para a lixeira do Drive.
+Apagar é permanente, só de arquivos (nunca pastas) e sempre com confirmação. Contas ligadas com a permissão antiga só apagam o que o painel enviou, até o dono clicar em "Liberar apagar".
 
 ### Contas
 
@@ -93,7 +92,7 @@ Guarda nome, data, tamanho, tipo e conta de cada arquivo, nunca o conteúdo. A p
 
 ### Segurança
 
-- Servidor preso a `127.0.0.1`; acesso externo pelo Tailscale Funnel, em uma porta separada (8788) que só atende celulares autorizados por QR code (uso único, 20 minutos) e nunca é tratada como o próprio computador. Mudança aprovada em 23/12/2026; antes era só `tailscale serve`.
+- Servidor preso a `127.0.0.1`; acesso externo pelo Tailscale Funnel, com um aparelho próprio (`painel-drives`, pasta `endereco/`) separado do Tailscale do computador, em uma porta separada (8788) que só atende celulares autorizados por QR code (uso único, 20 minutos) e nunca é tratada como o próprio computador. Mudança aprovada em 23/12/2026; antes era só `tailscale serve`.
 - Senha do painel, definida no PC no primeiro uso, com limite de tentativas.
 - Credencial, autorizações e índice ficam em `C:\Users\<usuário>\PainelDrives-dados`, fora do repositório. As autorizações são cifradas com a proteção do Windows (DPAPI).
 
@@ -113,7 +112,7 @@ Guarda nome, data, tamanho, tipo e conta de cada arquivo, nunca o conteúdo. A p
 
 ## Como será testado
 
-Testes automáticos com um Drive de mentira: escolha da conta, retomada, conferência do MD5, conta sem autorização, senha e a trava de não apagar arquivos antigos. Depois, teste real com 2 contas e arquivos de teste, e só então as demais.
+Testes automáticos com um Drive de mentira: escolha da conta, retomada, conferência do MD5, conta sem autorização, senha e as travas do apagar. Depois, teste real com 2 contas e arquivos de teste, e só então as demais.
 
 ## Ordem de construção
 
@@ -125,4 +124,4 @@ Testes automáticos com um Drive de mentira: escolha da conta, retomada, confer�
 
 ## Decisões minhas, para conferir
 
-Reserva de 500 MB; pasta `Painel Drives/AAAA-MM`; senha própria do painel além do Tailscale; apagar vai para a lixeira; licença Apache-2.0.
+Reserva de 500 MB; pasta `Painel Drives/AAAA-MM`; senha própria do painel além do Tailscale; apagar é permanente; licença Apache-2.0.

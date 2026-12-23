@@ -14,7 +14,7 @@ export function abrirBanco(caminho) {
       id integer primary key autoincrement,
       email text not null unique, nome text, refresh text not null,
       estado text not null default 'ativa', limite integer, uso integer not null default 0,
-      espaco_em integer not null default 0, raiz text, marcador text, sincronizada_em integer, erro text, recebe integer not null default 1
+      espaco_em integer not null default 0, raiz text, marcador text, sincronizada_em integer, erro text, recebe integer not null default 1, apaga integer not null default 0
     );
     create table if not exists arquivos (
       conta_id integer not null references contas(id) on delete cascade,
@@ -42,6 +42,7 @@ export function abrirBanco(caminho) {
   if (!db.prepare('pragma table_info(contas)').all().some((c) => c.name === 'recebe')) {
     db.exec("alter table contas add column recebe integer not null default 1; update contas set recebe = 0 where email not like '%@gmail.com'");
   }
+  if (!db.prepare('pragma table_info(contas)').all().some((c) => c.name === 'apaga')) db.exec('alter table contas add column apaga integer not null default 0');
   const prontas = new Map();
   const p = (sql) => {
     if (!prontas.has(sql)) prontas.set(sql, db.prepare(sql));

@@ -46,7 +46,7 @@ export async function contas(alvo, estado, vivo, mudou) {
   const { contas: l, lendo } = await api('GET', '/api/contas');
   if (!vivo()) return;
   const refazer = tentar(() => contas(alvo, estado, vivo, mudou));
-  const ligar = tentar(async () => { location.href = (await api('POST', '/api/contas')).url; });
+  const ligar = (email) => tentar(async () => { location.href = (await api('POST', '/api/contas', { email })).url; });
   const partes = [];
 
   if (estado.local && !estado.credencial) {
@@ -69,12 +69,14 @@ export async function contas(alvo, estado, vivo, mudou) {
       el('small', { textContent: c.limite ? `${tamanho(Math.max(c.limite - c.uso, 0))} livres de ${tamanho(c.limite)}` : `${tamanho(c.uso)} usados` }),
       el('progress', { max: 1, value: cheia, ariaLabel: 'Espaço usado' }),
       instituicao ? el('small', { textContent: 'Este é o espaço da instituição inteira, não só o seu.' }) : null,
-      el('small', { textContent: c.recebe ? 'Recebe fotos novas: sim' : 'Recebe fotos novas: não (só ver e baixar)' }),
+      el('small', { textContent: c.recebe ? 'Recebe fotos novas: sim' : 'Recebe fotos novas: não' }),
+      c.apaga ? null : el('small', { textContent: `Apagar arquivos antigos: ainda não liberado${estado.local ? '' : ' (libere no computador)'}` }),
       novo ? el('small', { className: 'ruim', textContent: `O Google pediu para entrar de novo.${estado.local ? '' : ' Faça isso no computador.'}` })
         : c.erro ? el('small', { className: 'ruim', textContent: c.erro })
           : el('small', { textContent: c.sincronizada_em ? `Atualizada em ${quando(c.sincronizada_em)}` : `Lendo os arquivos… ${c.arquivos.toLocaleString('pt-BR')} até agora` }),
       el('div', { className: 'acoes' },
-        novo && estado.local ? el('button', { className: 'botao', textContent: 'Entrar de novo', onclick: ligar }) : null,
+        novo && estado.local ? el('button', { className: 'botao', textContent: 'Entrar de novo', onclick: ligar(c.email) }) : null,
+        !c.apaga && !novo && estado.local ? el('button', { className: 'botao', textContent: 'Liberar apagar', onclick: ligar(c.email) }) : null,
         el('button', { className: 'botao leve', textContent: c.recebe ? 'Não receber fotos' : 'Receber fotos', onclick: tentar(async () => {
           if (!c.recebe && instituicao && !confirm('A instituição pode ver os arquivos e encerrar esta conta. Enviar fotos novas para ela mesmo assim?')) return;
           await api('POST', `/api/contas/${c.id}/recebe`, { recebe: !c.recebe });
@@ -89,7 +91,7 @@ export async function contas(alvo, estado, vivo, mudou) {
 
   if (estado.credencial) {
     partes.push(el('div', { className: 'acoes' },
-      estado.local ? el('button', { className: 'botao', textContent: 'Ligar conta do Google', onclick: ligar }) : null,
+      estado.local ? el('button', { className: 'botao', textContent: 'Ligar conta do Google', onclick: ligar() }) : null,
       l.length ? el('button', { className: 'botao leve', textContent: 'Atualizar agora', onclick: tentar(async (e) => { e.target.disabled = true; await api('POST', '/api/atualizar'); mudou(); refazer(); }) }) : null));
     if (!estado.local) partes.push(el('p', {}, el('small', { textContent: 'Para ligar outra conta, abra o painel no computador.' })));
   }

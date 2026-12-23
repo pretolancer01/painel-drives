@@ -29,7 +29,7 @@ async function ligado(t, emails) {
 test('sem senha nada é mostrado', async (t) => {
   const a = await ligado(t);
   await a.criarSenha();
-  for (const [m, c] of [['GET', '/api/fotos'], ['GET', '/api/contas'], ['GET', '/api/arquivos?busca=a'], ['POST', '/api/envios'], ['GET', '/api/arquivos/1/x/baixar'], ['GET', '/api/arquivos/1/x/miniatura'], ['POST', '/api/arquivos/1/x/lixeira'], ['DELETE', '/api/contas/1'], ['POST', '/api/credencial']]) {
+  for (const [m, c] of [['GET', '/api/fotos'], ['GET', '/api/contas'], ['GET', '/api/arquivos?busca=a'], ['POST', '/api/envios'], ['GET', '/api/arquivos/1/x/baixar'], ['GET', '/api/arquivos/1/x/miniatura'], ['DELETE', '/api/arquivos/1/x'], ['DELETE', '/api/contas/1'], ['POST', '/api/credencial']]) {
     assert.equal((await a.pedir(m, c, { cookie: 'painel=errado' })).status, 401, `${m} ${c}`);
   }
   const e = (await a.pedir('GET', '/api/estado', { cookie: '' })).json;
@@ -95,22 +95,59 @@ test('baixa com o nome certo, em pedaços, e PDF para documentos do Google', asy
   assert.equal((await a.pedir('GET', `/api/arquivos/${id}/${f.id}/miniatura`)).dados.toString(), 'mini');
 });
 
-test('arquivo antigo nunca é apagado; o enviado pelo painel vai para a lixeira', async (t) => {
+test('apagar é permanente, só do arquivo escolhido, e devolve o espaço', async (t) => {
+  const a = await ligado(t, { 'a@gmail.com': { uso: 5000 } });
+  await a.criarSenha();
+  const id = a.ids['a@gmail.com'];
+  const foto = a.drive.por('a@gmail.com', { name: 'apagar.jpg' }, crypto.randomBytes(1000));
+  const fica = a.drive.por('a@gmail.com', { name: 'fica.jpg' }, crypto.randomBytes(10));
+  const pasta = a.drive.por('a@gmail.com', { name: 'Família', mimeType: a.drive.PASTA });
+  await a.painel.indice.sincronizar(id);
+  const no = a.drive.contas.get('a@gmail.com').arquivos;
+  const url = `/api/arquivos/${id}/${foto.id}`;
+  assert.equal((await a.pedir('DELETE', url, { cookie: '' })).status, 401);
+  assert.equal((await a.pedir('DELETE', url, { cab: { 'x-painel': '0' } })).status, 403);
+  assert.equal((await a.pedir('DELETE', url, { cab: a.fora, cookie: a.cookie })).status, 403); // celular não autorizado
+  assert.ok(no.has(foto.id));
+  assert.equal((await a.pedir('DELETE', `/api/arquivos/${id}/${pasta.id}`)).json.codigo, 'pasta');
+  assert.equal((await a.pedir('DELETE', url, { cab: a.fora })).status, 200);
+  assert.ok(!no.has(foto.id) && no.has(fica.id) && no.has(pasta.id));
+  assert.deepEqual(a.painel.indice.fotos().itens.map((f) => f.nome), ['fica.jpg']);
+  assert.equal(a.painel.contas.listar()[0].uso, 4000);
+  assert.equal((await a.pedir('DELETE', url)).status, 404);
+});
+
+test('resposta perdida ao apagar não vira erro', async (t) => {
+  const a = await ligado(t, { 'a@gmail.com': {} });
+  await a.criarSenha();
+  const foto = a.drive.por('a@gmail.com', { name: 'x.jpg' });
+  await a.painel.indice.sincronizarTodas();
+  a.drive.falhas.apagar = 'depois';
+  assert.equal((await a.pedir('DELETE', `/api/arquivos/1/${foto.id}`)).status, 200);
+  assert.equal(a.painel.indice.fotos().itens.length, 0);
+});
+
+test('conta ligada com a permissão antiga só apaga o que o painel enviou, até ser liberada', async (t) => {
   const a = await ligado(t, { 'a@gmail.com': {} });
   await a.criarSenha();
   const id = a.ids['a@gmail.com'];
+  a.painel.banco.rodar('alter table contas drop column apaga'); // banco de antes desta versão
+  a.drive.contas.get('a@gmail.com').total = false;
+  const { servidor, servidorExterno } = a.painel;
+  for (const s of [servidor, servidorExterno]) { s.closeAllConnections(); await new Promise((r) => s.close(r)); }
+  a.reiniciar();
+  assert.equal(a.painel.contas.listar()[0].apaga, 0);
   const antigo = a.drive.por('a@gmail.com', { name: 'antigo.jpg' });
+  const novo = a.drive.por('a@gmail.com', { name: 'novo.jpg', appProperties: { painel: '1' } });
   await a.painel.indice.sincronizar(id);
   const antes = a.drive.pedidos.length;
-  assert.equal((await a.pedir('POST', `/api/arquivos/${id}/${antigo.id}/lixeira`)).status, 403);
-  assert.ok(!a.drive.pedidos.slice(antes).some((p) => p.startsWith('PATCH')));
-  const bytes = crypto.randomBytes(100);
-  const e = (await a.pedir('POST', '/api/envios', { corpo: { nome: 'n.jpg', mime: 'image/jpeg', tamanho: 100, data: Date.now() } })).json;
-  assert.equal((await a.pedir('PUT', `/api/envios/${e.id}?inicio=0`, { corpo: bytes })).json.estado, 'conferido');
-  const novo = a.painel.indice.fotos().itens.find((f) => f.nome === 'n.jpg');
-  assert.equal((await a.pedir('POST', `/api/arquivos/${id}/${novo.id}/lixeira`)).status, 200);
-  assert.equal(a.drive.contas.get('a@gmail.com').arquivos.get(novo.id).trashed, true);
-  assert.equal(antigo.trashed, false);
+  await assert.rejects(a.painel.arquivos.apagar(id, antigo.id), { codigo: 'liberar' });
+  assert.ok(!a.drive.pedidos.slice(antes).some((p) => p.startsWith('DELETE')));
+  await a.painel.arquivos.apagar(id, novo.id);
+  assert.match(a.painel.contas.iniciarLogin('http://x', 'a@gmail.com'), /login_hint=a%40gmail\.com/);
+  assert.equal(await a.ligar('a@gmail.com'), id);
+  await a.painel.arquivos.apagar(id, antigo.id);
+  assert.equal(a.drive.contas.get('a@gmail.com').arquivos.size, 0);
 });
 
 test('pedido estragado não derruba o servidor', async (t) => {
