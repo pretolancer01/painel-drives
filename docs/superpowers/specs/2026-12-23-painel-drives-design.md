@@ -1,6 +1,6 @@
 # Painel Drives — projeto
 
-Data: 2026-12-23 · Situação: aguardando aprovação
+Data: 2026-12-23 · Situação: aprovado em 2026-12-23
 
 ## Para que serve
 

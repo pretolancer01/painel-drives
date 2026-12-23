@@ -1,10 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { format } from 'node:util';
 import { chaveDoWindows } from './cofre.js';
 import { PASTA_DADOS, PORTA, URLS } from './config.js';
 import { montar } from './montar.js';
 
 fs.mkdirSync(PASTA_DADOS, { recursive: true });
+if (process.argv.includes('--registro')) { // ligado pelo atalho, sem janela: grava em arquivo
+  const registro = path.join(PASTA_DADOS, 'painel.log');
+  if (fs.existsSync(registro) && fs.statSync(registro).size > 1e6) fs.renameSync(registro, `${registro}.antigo`);
+  const gravar = (...x) => { try { fs.appendFileSync(registro, `${new Date().toISOString()} ${format(...x)}\n`); } catch { /* disco cheio não derruba o painel */ } };
+  console.log = gravar;
+  console.error = gravar;
+  process.on('uncaughtException', (e) => { gravar('Parou por erro:', e); process.exit(1); });
+}
 const arquivoEndereco = path.join(PASTA_DADOS, 'endereco.txt');
 const painel = montar({
   caminhoBanco: path.join(PASTA_DADOS, 'painel.db'), chave: chaveDoWindows(PASTA_DADOS), urls: URLS,

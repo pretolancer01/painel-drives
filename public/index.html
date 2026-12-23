@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Painel Drives</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main id="entrada" class="aviso" hidden></main>
+<div id="painel" hidden>
+  <header>
+    <input id="busca" type="search" placeholder="Buscar por nome" aria-label="Buscar por nome" autocomplete="off">
+    <div id="espaco"></div>
+    <nav>
+      <button data-aba="fotos">Fotos</button>
+      <button data-aba="arquivos">Arquivos</button>
+      <button data-aba="contas">Contas</button>
+    </nav>
+  </header>
+  <main id="conteudo"></main>
+  <label id="enviar" class="botao flutuante">+ Enviar<input id="escolher" type="file" multiple></label>
+</div>
+<section id="fila" hidden aria-live="polite"></section>
+<dialog id="visor"></dialog>
+<div id="recado" role="status" hidden></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
