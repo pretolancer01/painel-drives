@@ -14,7 +14,7 @@ Este repositório contém **apenas código**. Senha, credencial e autorizações
 ## Instalar
 
 1. Instale o [Node.js](https://nodejs.org) 24 ou mais novo e o [Go](https://go.dev/dl/), e crie uma conta gratuita no [Tailscale](https://tailscale.com).
-2. Baixe este repositório. Na pasta `endereco`, rode `go build -trimpath -ldflags "-s -w -H windowsgui" -o painel-endereco.exe .`. Depois, na pasta principal, rode `powershell -ExecutionPolicy Bypass -File atalho\criar-atalho.ps1`.
+2. Baixe este repositório. Na pasta `endereco`, rode `go build -trimpath -ldflags "-s -w -H windowsgui" -o painel-endereco.exe .`. Depois, na pasta principal, rode `powershell -ExecutionPolicy Bypass -File atalho\criar-atalho.ps1` (com `-ComWindows` no fim, o painel também liga sozinho quando você entra no Windows).
 3. Clique no atalho **Painel Drives** e crie a senha.
 4. No [Google Cloud](https://console.cloud.google.com): crie um projeto, ative a API do Google Drive, configure o app como **Externo**, **publique** e crie uma credencial do tipo **App para computador**. Baixe o JSON.
 5. Na aba **Contas**, escolha esse arquivo e ligue cada conta, marcando a permissão do Google Drive.
