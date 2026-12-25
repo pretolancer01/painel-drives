@@ -146,7 +146,12 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
         res.setHeader('connection', 'close');
         throw new ErroPainel(403, 'aparelho', 'Chave do atalho recusada. Crie outra no painel, na aba Contas.');
       }
-      try { return json(res, { resultado: await atalho.receber(req) }); } catch (e) { res.setHeader('connection', 'close'); throw e; }
+      try {
+        const r = await atalho.receber(req);
+        // texto puro: o atalho procura a palavra SALVO antes de oferecer para apagar a foto do iPhone. Nenhum erro usa essa palavra.
+        res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(`SALVO ${r}`);
+      } catch (e) { res.setHeader('connection', 'close'); throw e; }
     }
     if (externo) {
       const token = aparelho(req);

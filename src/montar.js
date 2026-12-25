@@ -21,7 +21,7 @@ export function montar({ caminhoBanco, chave, urls, esperar, enderecoExterno }) 
   const envio = criarEnvio({ banco, cofre, contas, indice, urls });
   const arquivos = criarArquivos({ banco, contas, indice, urls });
   const aparelhos = criarAparelhos({ banco });
-  const pecas = { banco, cofre, senha, contas, indice, envio, arquivos, aparelhos, atalho: criarAtalho({ banco, envio }) };
+  const pecas = { banco, cofre, senha, contas, indice, envio, arquivos, aparelhos, atalho: criarAtalho({ banco, envio, contas, urls }) };
   const comum = { ...pecas, enderecoExterno, porta: () => servidor.address()?.port };
   const servidor = criarServidor(comum);
   const servidorExterno = criarServidor({ ...comum, externo: true });

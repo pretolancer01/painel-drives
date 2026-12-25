@@ -247,14 +247,14 @@ async function comAtalho(t, emails = { 'a@gmail.com': {} }) {
 test('atalho do iPhone: formulário e arquivo direto chegam inteiros, com nome, tipo e data', async (t) => {
   const a = await comAtalho(t);
   const foto = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic....2024:05:06 07:08:09'), crypto.randomBytes(9e6), Buffer.from('\r\n--xyz')]);
-  assert.deepEqual((await a.atalho(formulario(foto, 'Praia é 1.HEIC'))).json, { resultado: 'ok' });
+  assert.equal(String((await a.atalho(formulario(foto, 'Praia é 1.HEIC'))).dados), 'SALVO ok');
   const [f] = a.no();
   assert.ok(f.dados.equals(foto));
   assert.deepEqual([f.name, f.mimeType, f.createdTime], ['Praia é 1.HEIC', 'image/heic', new Date(2024, 4, 6, 7, 8, 9).toISOString()]);
   const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), crypto.randomBytes(1000)]);
-  assert.equal((await a.atalho(jpg, 'application/octet-stream')).json.resultado, 'ok');
+  assert.equal(String((await a.atalho(jpg, 'application/octet-stream')).dados), 'SALVO ok');
   assert.match(a.no().find((x) => x.mimeType === 'image/jpeg').name, /^iPhone .*\.jpg$/);
-  assert.equal((await a.atalho(formulario(foto))).json.resultado, 'repetidas');
+  assert.equal(String((await a.atalho(formulario(foto))).dados), 'SALVO repetidas');
   assert.equal(a.no().length, 2);
   const { quando, ...u } = (await a.pedir('GET', '/api/atalhos')).json.ultimo;
   assert.deepEqual(u, { ok: 2, repetidas: 1, falhas: 0, erro: null });
@@ -264,9 +264,9 @@ test('atalho do iPhone: vídeo grande passa em partes e não se repete', async (
   const a = await comAtalho(t);
   const video = Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from('ftypqt  '), crypto.randomBytes(70 * 1024 * 1024)]);
   a.drive.falhas.envio = [null, 'metade', 'depois'];
-  assert.equal((await a.atalho(formulario(video, 'IMG_9.MOV', 'video/quicktime'))).json.resultado, 'ok');
+  assert.equal(String((await a.atalho(formulario(video, 'IMG_9.MOV', 'video/quicktime'))).dados), 'SALVO ok');
   assert.ok(a.no()[0].dados.equals(video));
-  assert.equal((await a.atalho(formulario(video, 'IMG_9.MOV', 'video/quicktime'))).json.resultado, 'repetidas');
+  assert.equal(String((await a.atalho(formulario(video, 'IMG_9.MOV', 'video/quicktime'))).dados), 'SALVO repetidas');
   assert.equal(a.no().length, 1);
 });
 
@@ -299,4 +299,23 @@ test('a chave do atalho só envia, só pela porta pública, e pode ser bloqueada
   await a.pedir('DELETE', `/api/aparelhos/${id}`);
   assert.equal((await a.atalho(foto)).status, 403);
   assert.equal(a.no().length, 0);
+});
+
+test('atalho do iPhone: só responde SALVO se a cópia existir no Drive agora', async (t) => {
+  const a = await comAtalho(t);
+  const foto = formulario(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), crypto.randomBytes(500)]), 'a.jpg', 'image/jpeg');
+  assert.equal(String((await a.atalho(foto)).dados), 'SALVO ok');
+  a.no()[0].trashed = true; // foi para a lixeira do Drive e o painel ainda não sabe
+  assert.equal(String((await a.atalho(foto)).dados), 'SALVO ok');
+  assert.equal(a.no().length, 1);
+  assert.equal(String((await a.atalho(foto)).dados), 'SALVO repetidas');
+  // vídeo com mesmo nome e tamanho, mas outro conteúdo, nunca é dado como guardado
+  const video = (x) => formulario(Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from('ftypqt  '), Buffer.alloc(65 * 1024 * 1024, x)]), 'V.MOV', 'video/quicktime');
+  assert.equal(String((await a.atalho(video(1))).dados), 'SALVO ok');
+  assert.equal(String((await a.atalho(video(1))).dados), 'SALVO repetidas');
+  const r = await a.atalho(video(2));
+  assert.equal(r.status, 409);
+  assert.doesNotMatch(String(r.dados), /salvo/i);
+  a.drive.falhas.envio = Array(40).fill('antes');
+  assert.doesNotMatch(String((await a.atalho(formulario(crypto.randomBytes(400)))).dados), /salvo/i);
 });
