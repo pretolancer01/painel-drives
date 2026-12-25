@@ -34,11 +34,7 @@ $programa = Join-Path $projeto 'endereco\painel-endereco.exe'
 if (-not (Test-Path $programa)) { $aviso = 'Falta montar o programa do endereço. Veja o passo 2 do README.' }
 else {
   $login = Join-Path $dados 'login.txt'
-  $ligado = Get-CimInstance Win32_Process -Filter "Name='painel-endereco.exe'" | Where-Object { $_.ExecutablePath -eq $programa }
-  if (-not $ligado) {
-    Remove-Item $endereco, $login -ErrorAction SilentlyContinue
-    Start-Process $programa -ArgumentList "-dados `"$dados`"" -WindowStyle Hidden
-  }
+  # quem liga e religa o programa do endereço é o próprio painel (src/vigia.js)
   $prazo = (Get-Date).AddSeconds(30)
   while (-not (Test-Path $endereco) -and -not (Test-Path $login) -and (Get-Date) -lt $prazo) { Start-Sleep -Milliseconds 400 }
   if (Test-Path $endereco) { }

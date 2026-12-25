@@ -25,12 +25,17 @@ func main() {
 	nome := flag.String("nome", "painel-drives", "nome do aparelho no Tailscale")
 	destino := flag.String("destino", "http://127.0.0.1:8788", "porta externa do painel")
 	dados := flag.String("dados", "", "pasta de dados do painel")
+	vigiado := flag.Bool("vigiado", false, "fecha quando a entrada padrão fechar (o painel saiu)")
 	flag.Parse()
 	if *dados == "" {
 		log.Fatal("falta -dados")
 	}
 	arqEndereco, arqLogin := filepath.Join(*dados, "endereco.txt"), filepath.Join(*dados, "login.txt")
-	if f, err := os.Create(filepath.Join(*dados, "endereco.log")); err == nil {
+	registro := filepath.Join(*dados, "endereco.log")
+	if i, err := os.Stat(registro); err == nil && i.Size() > 1e6 {
+		os.Remove(registro)
+	}
+	if f, err := os.OpenFile(registro, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
 		log.SetOutput(f)
 	}
 	parar := func(oque string, err error) {
@@ -39,6 +44,14 @@ func main() {
 	}
 	os.Remove(arqEndereco)
 	os.Remove(arqLogin)
+	if *vigiado {
+		go func() {
+			io.Copy(io.Discard, os.Stdin)
+			log.Print("o painel fechou")
+			os.Remove(arqEndereco)
+			os.Exit(0)
+		}()
+	}
 
 	s := &tsnet.Server{
 		Hostname: *nome,

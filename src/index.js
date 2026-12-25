@@ -4,6 +4,7 @@ import { format } from 'node:util';
 import { chaveDoWindows } from './cofre.js';
 import { PASTA_DADOS, PORTA, PORTA_EXTERNA, URLS } from './config.js';
 import { montar } from './montar.js';
+import { vigiar } from './vigia.js';
 
 fs.mkdirSync(PASTA_DADOS, { recursive: true });
 if (process.argv.includes('--registro')) { // ligado pelo atalho, sem janela: grava em arquivo
@@ -37,6 +38,11 @@ painel.servidorExterno.maxConnections = 200;
 painel.servidorExterno.listen(PORTA_EXTERNA, '127.0.0.1');
 painel.servidor.listen(PORTA, '127.0.0.1', () => {
   console.log(`Painel ligado em http://127.0.0.1:${PORTA}`);
+  const programa = path.join(import.meta.dirname, '..', 'endereco', 'painel-endereco.exe');
+  if (fs.existsSync(programa)) {
+    const antes = () => { for (const f of [arquivoEndereco, path.join(PASTA_DADOS, 'login.txt')]) fs.rmSync(f, { force: true }); };
+    vigiar({ programa, args: ['-dados', PASTA_DADOS, '-vigiado'], antes });
+  }
   painel.indice.sincronizarTodas();
   setInterval(() => painel.indice.sincronizarTodas(), 5 * 60000).unref();
 });
