@@ -11,8 +11,15 @@ export async function ambiente(t, emails = { 'a@gmail.com': {}, 'b@gmail.com': {
   const drive = await criarDriveFalso();
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'painel-'));
   const chave = crypto.randomBytes(32);
-  const opcoes = { caminhoBanco: path.join(pasta, 'p.db'), chave, urls: drive.urls, esperar: async () => {}, enderecoExterno: () => 'https://pc.rede.ts.net' };
+  // HDs simulados: cada um é uma pasta. Tirar o HD = mudar o nome da pasta.
+  const hds = path.join(pasta, 'hds');
+  const letras = () => fs.readdirSync(hds).filter((d) => !d.startsWith('fora-')).map((d) => path.join(hds, d));
+  fs.mkdirSync(hds);
+  const disco = { raizes: letras, listarDiscos: async () => letras().map((raiz) => ({ raiz, nome: 'Fotos', formato: 'exFAT', total: 1e12, livre: 9e11 })) };
+  const opcoes = { disco, caminhoBanco: path.join(pasta, 'p.db'), chave, urls: drive.urls, esperar: async () => {}, enderecoExterno: () => 'https://pc.rede.ts.net' };
   const a = { drive, painel: montar(opcoes) };
+  a.porHd = async (nome = 'E') => { const raiz = path.join(hds, nome); fs.mkdirSync(raiz); return { raiz, id: await a.painel.hd.conectar(raiz) }; };
+  a.mover = (de, para) => { fs.renameSync(path.join(hds, de), path.join(hds, para)); return path.join(hds, para); };
   a.reiniciar = () => { a.painel.banco.fechar(); a.painel = montar(opcoes); };
   a.ligar = async (email) => {
     const url = new URL(a.painel.contas.iniciarLogin('http://127.0.0.1/oauth/retorno'));

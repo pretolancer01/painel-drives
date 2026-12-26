@@ -319,3 +319,47 @@ test('atalho do iPhone: só responde SALVO se a cópia existir no Drive agora', 
   a.drive.falhas.envio = Array(40).fill('antes');
   assert.doesNotMatch(String((await a.atalho(formulario(crypto.randomBytes(400)))).dados), /salvo/i);
 });
+
+test('atalho do iPhone com HD: SALVO só com as duas cópias conferidas', async (t) => {
+  const a = await comAtalho(t);
+  await a.porHd('E');
+  const foto = (n) => formulario(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(500, n)]), `${n}.jpg`, 'image/jpeg');
+  assert.equal(String((await a.atalho(foto(1))).dados), 'SALVO ok');
+  assert.equal(a.no().length, 1);
+  assert.equal(String((await a.atalho(foto(1))).dados), 'SALVO repetidas');
+  a.no()[0].trashed = true; // a cópia do Google sumiu: refaz antes de dizer que está salvo
+  assert.equal(String((await a.atalho(foto(1))).dados), 'SALVO repetidas');
+  assert.equal(a.no().length, 1);
+  a.drive.contas.get('a@gmail.com').limite = 1;
+  a.painel.banco.rodar('update contas set espaco_em = 0');
+  const r = await a.atalho(foto(2)); // só coube no HD
+  assert.equal(r.status, 200);
+  assert.match(String(r.dados), /^RECEBIDO/);
+  assert.doesNotMatch(String(r.dados), /salvo/i);
+  a.drive.contas.get('a@gmail.com').limite = 1e12;
+  a.painel.banco.rodar('update contas set espaco_em = 0');
+  a.mover('E', 'fora-E'); // sem o HD, uma cópia só: não libera apagar
+  await a.painel.olharHd();
+  assert.doesNotMatch(String((await a.atalho(foto(3))).dados), /salvo/i);
+  assert.doesNotMatch(String((await a.atalho(foto(1))).dados), /salvo/i);
+});
+
+test('HD: só o computador liga um disco; baixar em pedaços funciona', async (t) => {
+  const a = await ligado(t, {});
+  await a.criarSenha();
+  const { raiz, id } = await a.porHd();
+  assert.equal((await a.pedir('GET', '/api/discos', { cab: a.fora })).status, 403);
+  assert.equal((await a.pedir('POST', '/api/discos', { cab: a.fora, corpo: { raiz } })).status, 403);
+  assert.equal((await a.pedir('GET', '/api/discos')).json.discos[0].ligado, true);
+  assert.equal((await a.pedir('POST', '/api/discos', { corpo: { raiz: 'C:\\' } })).status, 404);
+  assert.equal((await a.pedir('POST', '/api/discos', { corpo: { raiz } })).status, 409);
+  const e = await a.painel.envio.iniciar({ nome: 'v.mp4', mime: 'video/mp4', tamanho: 10 });
+  await a.painel.envio.receberParte(e.id, 0, Buffer.from('0123456789'));
+  const f = a.painel.indice.fotos().itens[0];
+  const caminho = `/api/arquivos/${id}/${f.id}`;
+  assert.equal(String((await a.pedir('GET', `${caminho}/ver`)).dados), '0123456789');
+  const r = await a.pedir('GET', `${caminho}/ver`, { cab: { range: 'bytes=2-4' } });
+  assert.deepEqual([r.status, String(r.dados)], [206, '234']);
+  assert.equal(String((await a.pedir('GET', `${caminho}/ver`, { cab: { range: 'bytes=-3' } })).dados), '789');
+  assert.equal((await a.pedir('GET', `${caminho}/ver`, { cab: { range: 'bytes=50-' } })).status, 416);
+});

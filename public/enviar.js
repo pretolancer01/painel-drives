@@ -59,7 +59,7 @@ export function iniciarEnvios(aoTerminar) {
     if (e.repetido) {
       item.fim = 'repetido';
       item.barra.hidden = true;
-      return mostrar(item, `Já está no Drive (${e.repetido.email}). Não enviei de novo.`, false,
+      return mostrar(item, `Já está guardado (${e.repetido.email}). Não enviei de novo.`, false,
         el('button', { className: 'botao leve', textContent: 'Enviar mesmo assim', onclick: () => { item.fim = null; item.barra.hidden = false; item.repetir = true; andar(); } }));
     }
     while (e.estado === 'enviando') {

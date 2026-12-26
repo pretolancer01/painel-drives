@@ -32,6 +32,13 @@ export function criarArquivos({ banco, contas, indice, urls }) {
     const chave = `${conta}/${id}/${lado}`;
     const pronta = guardadas.get(chave);
     if (pronta) { guardadas.delete(chave); guardadas.set(chave, pronta); return pronta; }
+    if (contas.ehHd(conta)) { // a do Google já vem pronta, inclusive de HEIC e vídeo
+      const g = a.md5 && banco.um("select a.conta_id, a.id from arquivos a join contas c on c.id = a.conta_id where a.md5 = ? and c.tipo = 'google' and c.estado = 'ativa' limit 1", a.md5);
+      const doGoogle = g && await miniatura(g.conta_id, g.id, lado).catch(() => null);
+      const m = doGoogle || await vaga(() => contas.hd.miniatura(conta, a, lado));
+      if (!m) throw new ErroPainel(404, 'sem-miniatura', 'Este arquivo não tem miniatura.');
+      return m;
+    }
     return vaga(async () => {
       for (const renovar of [false, true]) {
         const link = await enderecoDaMiniatura(a, renovar);
@@ -65,34 +72,47 @@ export function criarArquivos({ banco, contas, indice, urls }) {
     if (!baixar && !/^(video|audio)\/[\w.+-]+$/.test(mime)) throw new ErroPainel(400, 'tipo', 'Baixe o arquivo para abrir.');
     const corte = new AbortController();
     res.on('close', () => corte.abort());
-    const r = await contas.chamar(conta, url, { signal: corte.signal, headers: req.headers.range ? { range: req.headers.range } : {} });
-    if (!r.ok) {
+    const doHd = contas.ehHd(conta);
+    const r = doHd ? await contas.hd.abrirLeitura(conta, id, req.headers.range)
+      : await contas.chamar(conta, url, { signal: corte.signal, headers: req.headers.range ? { range: req.headers.range } : {} });
+    if (doHd && r.status === 416) { res.writeHead(416).end(); return; }
+    if (!doHd && !r.ok) {
       if (r.status === 416) { await r.body?.cancel(); res.writeHead(416).end(); return; }
       throw await falhaDoGoogle(r);
     }
     const cab = { 'content-type': /^[\w.+-]+\/[\w.+-]+$/.test(mime) ? mime : 'application/octet-stream', 'cache-control': 'private, no-store', 'accept-ranges': 'bytes' };
-    for (const c of ['content-length', 'content-range']) if (r.headers.get(c) && !r.headers.get('content-encoding')) cab[c] = r.headers.get(c);
+    if (doHd) Object.assign(cab, r.cab);
+    else for (const c of ['content-length', 'content-range']) if (r.headers.get(c) && !r.headers.get('content-encoding')) cab[c] = r.headers.get(c);
     if (baixar) {
       const simples = nome.replace(/[^\x20-\x7e]|["\\%]/g, '_');
       const completo = encodeURIComponent(nome.toWellFormed()).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
       cab['content-disposition'] = `attachment; filename="${simples}"; filename*=UTF-8''${completo}`;
     }
     res.writeHead(r.status, cab);
-    if (!r.body) { res.end(); return; }
-    await pipeline(Readable.fromWeb(r.body), res).catch(() => res.destroy());
+    if (!doHd && !r.body) { res.end(); return; }
+    await pipeline(doHd ? r.fluxo : Readable.fromWeb(r.body), res).catch(() => res.destroy());
   }
 
-  // Permanente: não passa pela lixeira do Drive.
+  // Permanente: não passa por nenhuma lixeira.
   async function apagar(conta, id) {
     const a = indice.obter(conta, id);
-    const c = contas.conta(conta);
     if (a.mime === 'application/vnd.google-apps.folder') throw new ErroPainel(400, 'pasta', 'Pastas não podem ser apagadas por aqui, só os arquivos.');
-    if (!a.do_painel && !c.apaga) throw new ErroPainel(403, 'liberar', `Falta liberar o apagar na conta ${c.email}. No computador, abra Contas e clique em "Liberar apagar".`);
-    const r = await contas.chamar(conta, endereco(id), { method: 'DELETE' });
-    if (!r.ok && r.status !== 404) throw await falhaDoGoogle(r); // 404: já não existe mais
-    await r.body?.cancel();
-    indice.esquecer(conta, id);
-    contas.liberarEspaco(conta, a.tamanho);
+    // foto no HD e no Google: saem as duas cópias, senão o painel faria a segunda de novo
+    const iguais = a.md5 ? banco.todos('select * from arquivos where md5 = ?', a.md5) : [];
+    const noHd = iguais.filter((x) => contas.ehHd(x.conta_id));
+    const sobraNoHd = contas.ehHd(conta) && noHd.length > 1;
+    const alvos = noHd.length && !sobraNoHd ? [...iguais.filter((x) => !contas.ehHd(x.conta_id)), ...noHd] : [a];
+    for (const x of alvos) {
+      const c = contas.conta(x.conta_id);
+      if (c.tipo === 'hd') {
+        if (!await contas.hd.presente(c.id)) throw new ErroPainel(409, 'desconectado', `Esta foto também está no ${c.email}, que está desconectado. Ligue o HD para apagar.`);
+      } else if (!x.do_painel && !c.apaga) throw new ErroPainel(403, 'liberar', `Falta liberar o apagar na conta ${c.email}. No computador, abra Contas e clique em "Liberar apagar".`);
+    }
+    for (const x of alvos) {
+      await contas.apagarArquivo(x.conta_id, x.id);
+      indice.esquecer(x.conta_id, x.id);
+      contas.liberarEspaco(x.conta_id, x.tamanho);
+    }
   }
 
   return { miniatura, transmitir, apagar };

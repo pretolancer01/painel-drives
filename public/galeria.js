@@ -25,7 +25,7 @@ export function abrir(a, aoApagar, vizinho = () => null) {
   v.onclose = () => v.replaceChildren(); // para o vídeo
   const lixo = tentar(() => apagar([{ a, remover: () => aoApagar(a) }], () => v.close()));
   v.replaceChildren(meio, el('div', { className: 'barra' }, el('strong', { textContent: a.nome }),
-    el('small', { textContent: `${quando(a.data)}${a.tamanho ? ` · ${tamanho(a.tamanho)}` : ''}` }),
+    el('small', { textContent: `${quando(a.data)}${a.tamanho ? ` · ${tamanho(a.tamanho)}` : ''}${a.copias > 1 ? ' · No HD e no Google' : a.tipo === 'hd' ? ' · Só no HD' : ''}` }),
     el('div', { className: 'acoes' },
       botaoBaixar(a),
       el('button', { className: 'botao perigo', textContent: 'Apagar', onclick: lixo }),
@@ -63,6 +63,7 @@ export function fotos(alvo, busca, vivo) {
         const b = el('button', { className: 'foto', 'aria-label': a.nome, onclick: () => (selecionando() ? marcar(b, a, remover) : abrir(a, remover, vizinho)) });
         const img = el('img', { loading: 'lazy', alt: '', src: link(a, 'miniatura'), onerror: () => img.replaceWith(el('span', { className: 'nome', textContent: a.nome })) });
         b.append(img);
+        if (a.tipo === 'hd' || a.copias > 1) b.append(el('span', { className: `copias${a.copias > 1 ? '' : ' uma'}`, textContent: a.copias > 1 ? '2 cópias' : '1 cópia' }));
         if (a.mime.startsWith('video/')) b.append(el('span', { className: 'tempo', textContent: a.duracao ? `${Math.floor(a.duracao / 60000)}:${String(Math.floor(a.duracao / 1000) % 60).padStart(2, '0')}` : 'vídeo' }));
         lista.push(a);
         grade.append(b);

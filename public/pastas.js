@@ -31,7 +31,7 @@ export async function arquivos(alvo, busca, vivo) {
   function inicio() {
     encerrar();
     if (!contas.length) alvo.replaceChildren(el('div', { className: 'vazio', textContent: 'Nenhuma conta ligada ainda.' }));
-    else alvo.replaceChildren(el('ul', { className: 'lista' }, ...contas.map((c) => linha('☁️', c.email, `${c.arquivos.toLocaleString('pt-BR')} itens`, () => pasta(c.id, '')))));
+    else alvo.replaceChildren(el('ul', { className: 'lista' }, ...contas.map((c) => linha(c.tipo === 'hd' ? '💽' : '☁️', c.email, `${c.arquivos.toLocaleString('pt-BR')} itens`, () => pasta(c.id, '')))));
   }
   if (busca) mostrar((await api('GET', `/api/arquivos?${new URLSearchParams({ busca })}`)).itens, [], 'Nada com esse nome.');
   else if (vivo()) inicio();

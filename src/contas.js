@@ -11,7 +11,7 @@ export async function falhaDoGoogle(r) {
   return new ErroPainel(502, 'google', `O Google respondeu com erro ${r.status}${motivo ? ` (${motivo})` : ''}.`);
 }
 
-export function criarContas({ banco, cofre, google }) {
+export function criarContas({ banco, cofre, google, hd }) {
   const acessos = new Map(); // contaId -> { token, expira }
   const renovando = new Map();
   const logins = new Map(); // state -> { verificador, redirect, expira }
@@ -54,15 +54,44 @@ export function criarContas({ banco, cofre, google }) {
     return r.json();
   }
 
+  const ehHd = (id) => conta(id).tipo === 'hd';
+  const endereco = (arquivo) => `${google.urls.api}/files/${encodeURIComponent(arquivo)}`;
+
   async function atualizarEspaco(id) {
+    if (ehHd(id)) { await hd.exigir(id); return hd.atualizarEspaco(id); }
     const { storageQuota: q = {} } = await json(id, `${google.urls.api}/about?fields=storageQuota`);
     banco.rodar('update contas set limite = ?, uso = ?, espaco_em = ? where id = ?', q.limit ? Number(q.limit) : null, Number(q.usage || 0), Date.now(), id);
   }
 
   return {
-    conta, chamar, json, atualizarEspaco,
+    conta, chamar, json, atualizarEspaco, ehHd, hd,
+
+    async lerParte(id, arquivo, inicio, tamanho) {
+      if (ehHd(id)) return hd.lerParte(id, arquivo, inicio, tamanho);
+      const r = await chamar(id, `${endereco(arquivo)}?alt=media`, { headers: { range: `bytes=${inicio}-${inicio + tamanho - 1}` } });
+      if (!r.ok) throw await falhaDoGoogle(r);
+      return Buffer.from(await r.arrayBuffer());
+    },
+
+    // Permanente: não passa por nenhuma lixeira.
+    async apagarArquivo(id, arquivo) {
+      if (ehHd(id)) return hd.apagar(id, arquivo);
+      const r = await chamar(id, endereco(arquivo), { method: 'DELETE' });
+      if (!r.ok && r.status !== 404) throw await falhaDoGoogle(r); // 404: já não existe mais
+      await r.body?.cancel();
+    },
+
+    // Pergunta agora se a cópia está lá, inteira e fora da lixeira. null: não deu para saber.
+    async confere(a) {
+      if (ehHd(a.conta_id)) return hd.confere(a.conta_id, a);
+      try {
+        const f = await json(a.conta_id, `${endereco(a.id)}?fields=trashed,md5Checksum,size`);
+        return !f.trashed && f.md5Checksum === a.md5 && Number(f.size) === a.tamanho;
+      } catch (e) { return e.codigo === 'nao-achei' ? false : null; }
+    },
+
     todas: () => banco.todos('select * from contas order by id'),
-    listar: () => banco.todos('select id, email, nome, estado, limite, uso, sincronizada_em, erro, recebe, apaga, (select count(*) from arquivos a where a.conta_id = contas.id) as arquivos from contas order by id'),
+    listar: () => banco.todos('select id, email, nome, tipo, caminho, formato, estado, limite, uso, sincronizada_em, erro, recebe, apaga, (select count(*) from arquivos a where a.conta_id = contas.id) as arquivos from contas order by id'),
 
     iniciarLogin(redirect, email) {
       for (const [k, v] of logins) if (v.expira < Date.now()) logins.delete(k);
@@ -105,7 +134,7 @@ export function criarContas({ banco, cofre, google }) {
 
     async remover(id) {
       const c = conta(id);
-      await google.revogar(cofre.abrir(c.refresh));
+      if (c.tipo !== 'hd') await google.revogar(cofre.abrir(c.refresh)); // no HD, os arquivos ficam onde estão
       acessos.delete(id);
       banco.rodar('delete from contas where id = ?', id);
     },

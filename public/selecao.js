@@ -20,8 +20,11 @@ export function perguntar(titulo, texto, botao) {
 export async function apagar(itens, antes = () => {}) { // itens: [{ a, remover }]
   const n = itens.length;
   const soma = itens.reduce((s, i) => s + (i.a.tamanho || 0), 0);
+  const hd = itens.some((i) => i.a.tipo === 'hd' || i.a.copias > 1);
+  const google = itens.some((i) => i.a.tipo !== 'hd' || i.a.copias > 1);
+  const lugar = hd && google ? 'do HD e do Google Drive' : hd ? 'do HD' : 'do Google Drive';
   const certeza = await perguntar(n === 1 ? 'Apagar para sempre?' : `Apagar ${n} arquivos para sempre?`,
-    `${n === 1 ? `"${itens[0].a.nome}"` : 'Eles'} ${n === 1 ? 'sai' : 'saem'} do Google Drive agora${soma ? ` (${tamanho(soma)})` : ''}. Não vai para a lixeira e não dá para recuperar.`, 'Apagar para sempre');
+    `${n === 1 ? `"${itens[0].a.nome}"` : 'Eles'} ${n === 1 ? 'sai' : 'saem'} ${lugar} agora${soma ? ` (${tamanho(soma)})` : ''}. Não vai para a lixeira e não dá para recuperar.`, 'Apagar para sempre');
   if (!certeza) return false;
   antes();
   const resto = [...itens];

@@ -1,4 +1,5 @@
 import { mostrarAtalho } from './atalho.js';
+import { conectarHd, cartaoHd } from './hd.js';
 import { api, el, quando, recado, tamanho, tentar } from './util.js';
 
 function desenharQr(texto) {
@@ -44,8 +45,10 @@ async function mostrarCelulares(alvo, estado, vivo) {
 }
 
 export async function contas(alvo, estado, vivo, mudou) {
-  const { contas: l, lendo } = await api('GET', '/api/contas');
+  const { contas: todas, lendo, copias } = await api('GET', '/api/contas');
   if (!vivo()) return;
+  const l = todas.filter((c) => c.tipo !== 'hd');
+  const hds = todas.filter((c) => c.tipo === 'hd');
   const refazer = tentar(() => contas(alvo, estado, vivo, mudou));
   const ligar = (email) => tentar(async () => { location.href = (await api('POST', '/api/contas', { email })).url; });
   const partes = [];
@@ -62,11 +65,18 @@ export async function contas(alvo, estado, vivo, mudou) {
       el('label', { className: 'botao' }, 'Escolher credencial', campo));
   } else if (!estado.credencial) partes.push(el('div', { className: 'vazio', textContent: 'Abra o painel no computador para escolher a credencial do Google.' }));
 
-  if (l.length) { // no alto, para não sumir depois da lista de contas
+  if (todas.length) { // no alto, para não sumir depois da lista de contas
     const atalho = el('div');
-    partes.push(el('h2', { textContent: 'Enviar direto da galeria do iPhone' }), atalho, el('h2', { textContent: 'Contas do Google' }));
+    partes.push(el('h2', { textContent: 'Enviar direto da galeria do iPhone' }), atalho);
     mostrarAtalho(atalho, async (t) => { await carregarQr(); return desenharQr(t); }).catch((e) => recado(e.message));
   }
+  partes.push(el('h2', { textContent: 'HD deste computador' }));
+  if (hds.length) partes.push(el('ul', { className: 'lista' }, ...hds.map((c) => cartaoHd(c, copias, () => { mudou(); refazer(); }))));
+  else partes.push(el('p', { textContent: 'Um HD ligado neste computador pode guardar suas fotos junto com o Google.' }));
+  const discos = el('div');
+  partes.push(estado.local ? el('div', { className: 'acoes' }, el('button', { className: 'botao', textContent: hds.length ? 'Conectar outro HD' : 'Conectar HD', onclick: tentar(() => conectarHd(discos, () => { mudou(); refazer(); })) }))
+    : el('small', { textContent: 'Para conectar um HD, abra o painel no computador.' }), discos);
+  if (l.length) partes.push(el('h2', { textContent: 'Contas do Google' }));
   partes.push(...(l.length ? [el('ul', { className: 'lista' }, ...l.map((c) => {
     const cheia = c.limite ? Math.min(c.uso / c.limite, 1) : 0;
     const novo = c.estado !== 'ativa';

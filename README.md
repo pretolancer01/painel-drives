@@ -4,7 +4,8 @@ Painel pessoal para ver, enviar e baixar fotos e arquivos de várias contas do G
 
 - **Fotos** de todas as contas juntas, por data, com busca e espaço livre somado.
 - **Envio** em qualidade original para a conta com mais espaço. Só aparece como "enviado" depois de conferir o arquivo no Drive.
-- **Download** só quando você pede. Nada fica guardado no celular nem no computador.
+- **HD deste computador** como mais uma conta: a foto fica no HD e ganha uma segunda cópia no Google enquanto couber. O painel só usa a pasta `Painel Drives` do HD.
+- **Download** só quando você pede. Nada fica guardado no celular nem no computador, a não ser no HD que você conectar.
 - **Apagar para sempre**, um ou vários de uma vez, sempre com confirmação. Não passa pela lixeira e não tem volta. Pastas não são apagadas.
 - **Android e iPhone:** aplicativo no Android; no iPhone, ícone na tela de início.
 - Roda no seu computador (Windows). De fora, só entra celular autorizado por QR code, e ainda com a senha.

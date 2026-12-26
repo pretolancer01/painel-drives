@@ -3,6 +3,7 @@ import { PARTE } from './config.js';
 import { ErroPainel } from './google.js';
 import { MD5 } from './md5.js';
 
+const ESPERA = 40000; // quanto o iPhone espera pela segunda cópia
 const PEQUENO = 64 * 1024 * 1024; // até aqui cabe na memória e dá para comparar com o que já existe
 const FINAIS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/gif': 'gif', 'image/webp': 'webp', 'video/quicktime': 'mov', 'video/mp4': 'mp4', 'application/pdf': 'pdf' };
 
@@ -27,7 +28,7 @@ function dataPelosBytes(b) {
   return d > 0 ? d : undefined;
 }
 
-export function criarAtalho({ banco, envio, contas, urls }) {
+export function criarAtalho({ banco, envio, contas, copias }) {
   let ativos = 0;
   let lote = null; // { ok, repetidas, falhas, erro, quando }
   const contar = (campo, erro) => {
@@ -37,12 +38,9 @@ export function criarAtalho({ banco, envio, contas, urls }) {
     lote.quando = Date.now();
   };
 
-  // o iPhone pode apagar a foto depois do "salvo": pergunta ao Drive se a cópia ainda está lá, inteira e fora da lixeira
-  async function aindaNoDrive(copias) {
-    for (const c of copias.slice(0, 5)) {
-      const f = await contas.json(c.conta_id, `${urls.api}/files/${encodeURIComponent(c.id)}?fields=trashed,md5Checksum,size`).catch(() => null);
-      if (f && !f.trashed && f.md5Checksum === c.md5 && Number(f.size) === c.tamanho) return c;
-    }
+  // o iPhone pode apagar a foto depois do "salvo": pergunta se a cópia ainda está lá, inteira e fora da lixeira
+  async function aindaGuardado(lista) {
+    for (const c of lista.slice(0, 5)) if (await contas.confere(c)) return c;
     return null;
   }
 
@@ -59,7 +57,7 @@ export function criarAtalho({ banco, envio, contas, urls }) {
 
   function conferido(e) {
     if (e.estado !== 'conferido') throw new ErroPainel(502, 'envio', 'O Drive não confirmou este arquivo. Compartilhe de novo.');
-    return 'ok';
+    return { resultado: 'ok', md5: envio.arquivoDe(e.id).md5Checksum };
   }
 
   async function guardar(req) {
@@ -121,14 +119,15 @@ export function criarAtalho({ banco, envio, contas, urls }) {
       conferirFim(b.subarray(tamanho));
       varios(amostra);
       const md5 = new MD5().atualizar(amostra).final();
-      if (await aindaNoDrive(banco.todos('select conta_id, id, md5, tamanho from arquivos where md5 = ?', md5))) return 'repetidas';
+      const tem = await copias.conferidas(md5);
+      if (tem.hd || tem.google) return { resultado: 'repetidas', md5 };
       const e = await envio.iniciar({ nome, mime, tamanho, data, repetir: true });
       let fim = e;
       for (let i = 0; i < tamanho; i += PARTE) fim = await mandar(e.id, i, amostra.subarray(i, i + PARTE));
       return conferido(fim);
     }
     // grande: passa em partes. Se já houver um de mesmo nome e tamanho, só compara o conteúdo.
-    const igual = await aindaNoDrive(banco.todos('select conta_id, id, md5, tamanho from arquivos where nome = ? and tamanho = ? and md5 is not null', nome, tamanho));
+    const igual = await aindaGuardado(banco.todos('select conta_id, id, md5, tamanho from arquivos where nome = ? and tamanho = ? and md5 is not null', nome, tamanho));
     if (igual) {
       const soma = new MD5();
       for (let falta = tamanho; falta > 0;) {
@@ -141,7 +140,7 @@ export function criarAtalho({ banco, envio, contas, urls }) {
       }
       await encher(rodape.length);
       conferirFim(b);
-      if (soma.final() === igual.md5) return 'repetidas';
+      if (soma.final() === igual.md5) return { resultado: 'repetidas', md5: igual.md5 };
       throw new ErroPainel(409, 'diferente', 'Já existe outro vídeo com o mesmo nome e tamanho. Envie este pelo painel.');
     }
     const e = await envio.iniciar({ nome, mime, tamanho, data, repetir: true });
@@ -168,9 +167,11 @@ export function criarAtalho({ banco, envio, contas, urls }) {
       if (ativos >= 3) throw new ErroPainel(503, 'ocupado', 'O painel já está recebendo outros arquivos. Tente de novo.');
       ativos++;
       try {
-        const r = await guardar(req);
-        contar(r);
-        return r;
+        const { resultado, md5 } = await guardar(req);
+        contar(resultado);
+        const seguro = !copias.misto() || await copias.garantir(md5, ESPERA).catch(() => false);
+        if (!seguro) copias.andar();
+        return { resultado, seguro };
       } catch (e) {
         contar('falhas', e instanceof ErroPainel ? e.message : 'O envio foi interrompido.');
         throw e;

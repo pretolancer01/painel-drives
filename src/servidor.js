@@ -26,7 +26,7 @@ async function corpo(req, limite) {
   return Buffer.concat(partes);
 }
 
-export function criarServidor({ banco, cofre, senha, contas, indice, envio, arquivos, aparelhos, atalho, porta, externo = false, enderecoExterno = () => null }) {
+export function criarServidor({ banco, cofre, senha, contas, indice, envio, arquivos, aparelhos, atalho, hd, copias, porta, externo = false, enderecoExterno = () => null }) {
   const daCasa = () => [`127.0.0.1:${porta()}`, `localhost:${porta()}`];
   // local = navegador deste PC. O que vem de fora chega por outra porta, que nunca é local.
   const ehLocal = (req) => !externo && daCasa().includes(req.headers.host) && !Object.keys(req.headers).some((c) => /^(x-forwarded-|tailscale-)/.test(c));
@@ -47,6 +47,8 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
     res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     res.end(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Painel Drives</title><link rel="stylesheet" href="/app.css"><main class="aviso"><h1>${limpo(titulo)}</h1><p>${limpo(texto)}</p>${voltar ? '<a class="botao" href="/#contas">Voltar ao painel</a>' : ''}</main></html>`);
   };
+
+  const receber = async (...x) => { const e = await envio.receberParte(...x); if (e.estado === 'conferido') copias.andar(); return e; };
 
   const rotas = {
     'GET /api/estado': (req, res) => json(res, {
@@ -94,12 +96,19 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
     'GET /api/atalhos': (req, res) => json(res, { ultimo: atalho.ultimo() }),
     'GET /api/aparelhos': (req, res) => json(res, { aparelhos: aparelhos.listar() }),
     'DELETE /api/aparelhos/:id': (req, res, { p }) => { soNoPc(req); aparelhos.bloquear(Number(p.id)); json(res, { ok: true }); },
-    'GET /api/contas': (req, res) => json(res, { contas: contas.listar(), lendo: indice.lendo() }),
+    'GET /api/contas': (req, res) => json(res, { contas: contas.listar(), lendo: indice.lendo(), copias: copias.situacao() }),
     'POST /api/contas': async (req, res) => {
       soNoPc(req);
       const t = await corpo(req, 1e3);
       const { email } = t.length ? JSON.parse(t) : {};
       json(res, { url: contas.iniciarLogin(`http://127.0.0.1:${porta()}/oauth/retorno`, typeof email === 'string' ? email : undefined) });
+    },
+    'GET /api/discos': async (req, res) => { soNoPc(req); json(res, { discos: await hd.discos() }); },
+    'POST /api/discos': async (req, res) => {
+      soNoPc(req);
+      const id = await hd.conectar(JSON.parse(await corpo(req, 1e3)).raiz);
+      indice.sincronizar(id).then(() => copias.andar()).catch(() => {});
+      json(res, { ok: true });
     },
     'DELETE /api/contas/:id': async (req, res, { p }) => { await contas.remover(Number(p.id)); json(res, { ok: true }); },
     'POST /api/contas/:id/recebe': async (req, res, { p }) => { contas.definirRecebe(Number(p.id), JSON.parse(await corpo(req, 1e3)).recebe === true); json(res, { ok: true }); },
@@ -119,7 +128,7 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
     'DELETE /api/arquivos/:conta/:id': async (req, res, { p }) => { await arquivos.apagar(Number(p.conta), p.id); json(res, { ok: true }); },
     'POST /api/envios': async (req, res) => json(res, await envio.iniciar(JSON.parse(await corpo(req, 1e5)))),
     'GET /api/envios/:id': async (req, res, { p }) => json(res, await envio.consultar(p.id)),
-    'PUT /api/envios/:id': async (req, res, { p, q }) => json(res, await envio.receberParte(p.id, Number(q.get('inicio')), await corpo(req, PARTE))),
+    'PUT /api/envios/:id': async (req, res, { p, q }) => json(res, await receber(p.id, Number(q.get('inicio')), await corpo(req, PARTE))),
     'DELETE /api/envios/:id': async (req, res, { p }) => { await envio.cancelar(p.id); json(res, { ok: true }); },
   };
   const tabela = [...Object.entries(rotas).map(([r, fn]) => [r, fn, false]), ...Object.entries(comLogin).map(([r, fn]) => [r, fn, true])].map(([rota, fn, login]) => {
@@ -149,8 +158,9 @@ export function criarServidor({ banco, cofre, senha, contas, indice, envio, arqu
       try {
         const r = await atalho.receber(req);
         // texto puro: o atalho procura a palavra SALVO antes de oferecer para apagar a foto do iPhone. Nenhum erro usa essa palavra.
+        // com um HD no painel, SALVO exige as duas cópias; com uma só, a foto está guardada mas o iPhone não deve apagar
         res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
-        return res.end(`SALVO ${r}`);
+        return res.end(r.seguro ? `SALVO ${r.resultado}` : `RECEBIDO ${r.resultado}, falta a segunda copia`);
       } catch (e) { res.setHeader('connection', 'close'); throw e; }
     }
     if (externo) {

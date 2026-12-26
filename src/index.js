@@ -43,6 +43,7 @@ painel.servidor.listen(PORTA, '127.0.0.1', () => {
     const antes = () => { for (const f of [arquivoEndereco, path.join(PASTA_DADOS, 'login.txt')]) fs.rmSync(f, { force: true }); };
     vigiar({ programa, args: ['-dados', PASTA_DADOS, '-vigiado'], antes });
   }
-  painel.indice.sincronizarTodas();
-  setInterval(() => painel.indice.sincronizarTodas(), 5 * 60000).unref();
+  painel.olharHd().then(() => painel.indice.sincronizarTodas());
+  setInterval(() => painel.indice.sincronizarTodas(false), 5 * 60000).unref();
+  setInterval(() => painel.olharHd(), 20000).unref();
 });

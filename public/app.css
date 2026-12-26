@@ -22,6 +22,8 @@ h2 { font-size: 16px; margin: 18px 0 8px; }
 .foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .foto .nome { position: absolute; inset: 0; display: grid; place-items: center; padding: 6px; font-size: 12px; text-align: center; color: var(--fraco); overflow-wrap: anywhere; }
 .foto .tempo { position: absolute; right: 4px; bottom: 4px; padding: 1px 6px; border-radius: 6px; background: #000a; color: #fff; font-size: 12px; }
+.foto .copias { position: absolute; left: 4px; top: 4px; padding: 1px 6px; border-radius: 6px; background: #0a6b2de6; color: #fff; font-size: 11px; }
+.foto .copias.uma { background: #8a4b00e6; }
 .lista { list-style: none; margin: 12px 0; padding: 0; background: var(--caixa); border: 1px solid var(--linha); border-radius: 12px; }
 .lista li + li { border-top: 1px solid var(--linha); }
 .linha { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; min-height: 56px; }

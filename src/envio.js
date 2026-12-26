@@ -24,14 +24,16 @@ export function criarEnvio({ banco, cofre, contas, indice, urls }) {
   };
   const resumo = (e) => ({ id: e.id, estado: e.estado, erro: e.erro, conta: contas.conta(e.conta_id).email, tamanho: e.tamanho, proximo: Math.min(e.no_google, e.no_md5) });
 
-  async function escolherConta(tamanho, fora = []) {
-    const ativas = contas.todas().filter((c) => c.estado === 'ativa' && c.recebe && !fora.includes(c.id));
+  // o HD vem antes do Google; "lado" escolhe só um dos dois (segunda cópia)
+  async function escolherConta(tamanho, fora = [], lado = null) {
+    const serve = (c) => c.estado === 'ativa' && c.recebe && !fora.includes(c.id) && (!lado || c.tipo === lado) && !(c.formato === 'FAT32' && tamanho >= 2 ** 32 - 1);
+    const ativas = contas.todas().filter(serve);
     await Promise.allSettled(ativas.filter((c) => c.espaco_em < Date.now() - 60000).map((c) => contas.atualizarEspaco(c.id)));
     banco.rodar('delete from envios where criado_em < ?', Date.now() - SEMANA);
-    const opcoes = contas.todas().filter((c) => c.estado === 'ativa' && c.recebe && !fora.includes(c.id)).map((c) => {
+    const opcoes = contas.todas().filter(serve).map((c) => {
       const pendente = banco.um("select coalesce(sum(tamanho), 0) as n from envios where conta_id = ? and estado = 'enviando'", c.id).n;
-      return { id: c.id, livre: c.limite === null ? Infinity : c.limite - c.uso - pendente - RESERVA };
-    }).filter((c) => c.livre >= tamanho).sort((a, b) => b.livre - a.livre);
+      return { id: c.id, hd: c.tipo === 'hd', livre: c.limite === null ? Infinity : c.limite - c.uso - pendente - RESERVA };
+    }).filter((c) => c.livre >= tamanho).sort((a, b) => b.hd - a.hd || b.livre - a.livre);
     if (!opcoes.length) throw new ErroPainel(507, 'sem-espaco', 'Nenhuma conta liberada para fotos novas tem espaço para este arquivo.');
     return opcoes[0].id;
   }
@@ -50,6 +52,7 @@ export function criarEnvio({ banco, cofre, contas, indice, urls }) {
   }
 
   async function abrirSessao(contaId, { nome, mime, tamanho, data }, refazer = true) {
+    if (contas.ehHd(contaId)) return cofre.fechar(await contas.hd.abrirEnvio(contaId, { nome, mime, tamanho, data }));
     const mes = new Date(data).toISOString().slice(0, 7);
     const pasta = await emFila(`pasta-${contaId}`, async () => pastaDoPainel(contaId, mes, mes, await pastaDoPainel(contaId, 'raiz', 'Painel Drives')));
     const quando = new Date(data).toISOString();
@@ -82,10 +85,15 @@ export function criarEnvio({ banco, cofre, contas, indice, urls }) {
     throw await falhaDoGoogle(r);
   }
 
-  const mandar = async (e, cabecalho, corpo) => lerResposta(e, await contas.chamar(e.conta_id, cofre.abrir(e.sessao), {
-    method: 'PUT', headers: { 'content-range': cabecalho }, body: corpo, redirect: 'manual',
-  }, corpo ? 1 : 4));
-  const perguntar = (e) => mandar(e, `bytes */${e.tamanho}`);
+  // sem corpo, só pergunta quanto já chegou
+  async function mandar(e, inicio, corpo) {
+    if (contas.ehHd(e.conta_id)) return contas.hd.gravar(e.conta_id, cofre.abrir(e.sessao), inicio, corpo);
+    const faixa = corpo ? `${inicio}-${inicio + corpo.length - 1}` : '*';
+    return lerResposta(e, await contas.chamar(e.conta_id, cofre.abrir(e.sessao), {
+      method: 'PUT', headers: { 'content-range': `bytes ${faixa}/${e.tamanho}` }, body: corpo, redirect: 'manual',
+    }, corpo ? 1 : 4));
+  }
+  const perguntar = (e) => mandar(e);
 
   async function recomecar(e) {
     const sessao = await abrirSessao(e.conta_id, e);
@@ -103,8 +111,9 @@ export function criarEnvio({ banco, cofre, contas, indice, urls }) {
         banco.rodar("update envios set estado = 'conferido' where id = ?", e.id);
       });
     } else {
-      banco.rodar("update envios set estado = 'falhou', erro = 'O arquivo chegou diferente no Drive. Envie de novo.' where id = ?", e.id);
-      await contas.json(e.conta_id, `${urls.api}/files/${encodeURIComponent(f.id)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"trashed":true}' }).catch(() => {});
+      banco.rodar("update envios set estado = 'falhou', erro = 'O arquivo chegou diferente. Envie de novo.' where id = ?", e.id);
+      if (contas.ehHd(e.conta_id)) await contas.apagarArquivo(e.conta_id, f.id).catch(() => {});
+      else await contas.json(e.conta_id, `${urls.api}/files/${encodeURIComponent(f.id)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"trashed":true}' }).catch(() => {});
     }
     return ler(e.id);
   }
@@ -118,7 +127,7 @@ export function criarEnvio({ banco, cofre, contas, indice, urls }) {
   return {
     escolherConta,
 
-    async iniciar({ nome, mime, tamanho, data, md5, repetir }) {
+    async iniciar({ nome, mime, tamanho, data, md5, repetir }, lado = null) {
       if (typeof nome !== 'string' || !nome.trim() || nome.length > 500) throw new ErroPainel(400, 'nome', 'Nome de arquivo inválido.');
       if (!Number.isSafeInteger(tamanho) || tamanho <= 0) throw new ErroPainel(400, 'vazio', 'O arquivo está vazio.');
       const dados = {
@@ -126,7 +135,7 @@ export function criarEnvio({ banco, cofre, contas, indice, urls }) {
         mime: /^[\w.+-]+\/[\w.+-]+$/.test(mime || '') ? mime : 'application/octet-stream',
         data: Number.isSafeInteger(data) && data > 0 ? Math.min(data, Date.now()) : Date.now(),
       };
-      const parado = banco.um("select * from envios where nome = ? and tamanho = ? and data = ? and estado = 'enviando' and criado_em > ?", nome, tamanho, dados.data, Date.now() - SEMANA);
+      const parado = banco.um("select * from envios where nome = ? and tamanho = ? and data = ? and estado = 'enviando' and criado_em > ? and copia = ? and conta_id in (select id from contas where estado = 'ativa' and (? is null or tipo = ?))", nome, tamanho, dados.data, Date.now() - SEMANA, lado ? 1 : 0, lado, lado);
       if (parado) return this.consultar(parado.id);
       if (!repetir) {
         const igual = md5 && indice.mesmoMd5(md5);
@@ -138,8 +147,8 @@ export function criarEnvio({ banco, cofre, contas, indice, urls }) {
         // reserva o espaço antes de abrir o envio, para dois envios juntos não contarem o mesmo espaço
         const id = crypto.randomUUID();
         const contaId = await emFila('escolha', async () => {
-          const c = await escolherConta(tamanho, fora);
-          banco.rodar('insert into envios (id, conta_id, nome, mime, tamanho, data, sessao, criado_em) values (?, ?, ?, ?, ?, ?, ?, ?)', id, c, nome, dados.mime, tamanho, dados.data, '', Date.now());
+          const c = await escolherConta(tamanho, fora, lado);
+          banco.rodar('insert into envios (id, conta_id, nome, mime, tamanho, data, sessao, criado_em, copia) values (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, c, nome, dados.mime, tamanho, dados.data, '', Date.now(), lado ? 1 : 0);
           return c;
         });
         try {
@@ -147,7 +156,7 @@ export function criarEnvio({ banco, cofre, contas, indice, urls }) {
           return resumo(ler(id));
         } catch (e) {
           banco.rodar('delete from envios where id = ?', id);
-          if (!['sem-espaco', 'reautorizar'].includes(e.codigo)) throw e;
+          if (!['sem-espaco', 'reautorizar', 'desconectado'].includes(e.codigo)) throw e;
           fora.push(contaId); // tenta a próxima conta
         }
       }
@@ -166,7 +175,7 @@ export function criarEnvio({ banco, cofre, contas, indice, urls }) {
         if (parte.length) {
           let r;
           try {
-            r = await mandar(e, `bytes ${e.no_google}-${e.no_google + parte.length - 1}/${e.tamanho}`, parte);
+            r = await mandar(e, e.no_google, parte);
           } catch (falha) {
             if (!['sem-conexao', 'google'].includes(falha.codigo)) throw falha;
             r = await perguntar(e); // descobre o que chegou antes de tentar de novo
@@ -183,6 +192,9 @@ export function criarEnvio({ banco, cofre, contas, indice, urls }) {
       return resumo(e);
     }),
 
+    contaDe: (id) => ler(id).conta_id,
+    arquivoDe: (id) => JSON.parse(ler(id).recurso), // ficha do arquivo já conferido
+
     consultar: (id) => emFila(id, async () => {
       const e = ler(id);
       if (e.estado !== 'enviando') return resumo(e);
@@ -192,7 +204,8 @@ export function criarEnvio({ banco, cofre, contas, indice, urls }) {
 
     cancelar: (id) => emFila(id, async () => {
       const e = ler(id);
-      if (e.estado === 'enviando' && e.sessao) await contas.chamar(e.conta_id, cofre.abrir(e.sessao), { method: 'DELETE' }, 1).then((r) => r.body?.cancel()).catch(() => {});
+      if (e.estado === 'enviando' && e.sessao && contas.ehHd(e.conta_id)) await contas.hd.cancelar(e.conta_id, cofre.abrir(e.sessao)).catch(() => {});
+      else if (e.estado === 'enviando' && e.sessao) await contas.chamar(e.conta_id, cofre.abrir(e.sessao), { method: 'DELETE' }, 1).then((r) => r.body?.cancel()).catch(() => {});
       banco.rodar('delete from envios where id = ?', id);
     }),
   };

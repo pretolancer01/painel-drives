@@ -14,7 +14,8 @@ export function abrirBanco(caminho) {
       id integer primary key autoincrement,
       email text not null unique, nome text, refresh text not null,
       estado text not null default 'ativa', limite integer, uso integer not null default 0,
-      espaco_em integer not null default 0, raiz text, marcador text, sincronizada_em integer, erro text, recebe integer not null default 1, apaga integer not null default 0
+      espaco_em integer not null default 0, raiz text, marcador text, sincronizada_em integer, erro text, recebe integer not null default 1, apaga integer not null default 0,
+      tipo text not null default 'google', caminho text, disco text, formato text
     );
     create table if not exists arquivos (
       conta_id integer not null references contas(id) on delete cascade,
@@ -36,7 +37,7 @@ export function abrirBanco(caminho) {
       id text primary key, conta_id integer not null references contas(id) on delete cascade,
       nome text not null, mime text not null, tamanho integer not null, data integer not null,
       sessao text not null, no_google integer not null default 0, no_md5 integer not null default 0,
-      md5 text, recurso text, estado text not null default 'enviando', erro text, criado_em integer not null
+      md5 text, recurso text, estado text not null default 'enviando', erro text, criado_em integer not null, copia integer not null default 0
     );
   `);
   if (!db.prepare('pragma table_info(contas)').all().some((c) => c.name === 'recebe')) {
@@ -44,6 +45,10 @@ export function abrirBanco(caminho) {
   }
   if (!db.prepare('pragma table_info(contas)').all().some((c) => c.name === 'apaga')) db.exec('alter table contas add column apaga integer not null default 0');
   if (!db.prepare('pragma table_info(aparelhos)').all().some((c) => c.name === 'tipo')) db.exec("alter table aparelhos add column tipo text not null default 'tela'");
+  if (!db.prepare('pragma table_info(contas)').all().some((c) => c.name === 'tipo')) {
+    db.exec("alter table contas add column tipo text not null default 'google'; alter table contas add column caminho text; alter table contas add column disco text; alter table contas add column formato text");
+  }
+  if (!db.prepare('pragma table_info(envios)').all().some((c) => c.name === 'copia')) db.exec('alter table envios add column copia integer not null default 0');
   const prontas = new Map();
   const p = (sql) => {
     if (!prontas.has(sql)) prontas.set(sql, db.prepare(sql));

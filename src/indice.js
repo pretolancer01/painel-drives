@@ -17,9 +17,14 @@ export function dataDoArquivo(f) {
 
 export function criarIndice({ banco, contas, api }) {
   const rodando = new Map();
-  const FICHA = 'conta_id as conta, id, nome, mime, tamanho, data, largura, altura, duracao, do_painel as doPainel, miniatura is not null as temMiniatura';
+  const FICHA = `conta_id as conta, id, nome, mime, tamanho, data, largura, altura, duracao, do_painel as doPainel, miniatura is not null as temMiniatura,
+    (select tipo from contas where id = conta_id) as tipo, 1 + exists (select 1 from arquivos o join contas co on co.id = o.conta_id where o.md5 = arquivos.md5 and co.tipo <> (select tipo from contas where id = arquivos.conta_id)) as copias`;
+  // a foto que está no HD e no Google aparece uma vez: a do HD, ou a do Google se o HD estiver desligado
+  const UMA_VEZ = `not exists (select 1 from arquivos o join contas co on co.id = o.conta_id join contas eu on eu.id = arquivos.conta_id
+    where o.md5 = arquivos.md5 and co.tipo <> eu.tipo and ((co.tipo = 'hd' and co.estado = 'ativa') or (eu.tipo = 'hd' and eu.estado <> 'ativa')))`;
 
   function guardar(contaId, f, rodada = 0) {
+    if (f.pasta) guardar(contaId, f.pasta, rodada);
     banco.rodar(`insert or replace into arquivos
       (conta_id, id, nome, nome_norm, mime, tamanho, md5, data, pai, largura, altura, duracao, do_painel, miniatura, miniatura_em, rodada)
       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -43,6 +48,12 @@ export function criarIndice({ banco, contas, api }) {
     // um envio concluído durante a leitura entra com rodada 0 e não pode ser apagado aqui
     banco.rodar('delete from arquivos where conta_id = ? and rodada <> ? and not (rodada = 0 and miniatura_em >= ?)', id, rodada, rodada);
     banco.rodar('update contas set marcador = ?, raiz = ? where id = ?', startPageToken, raiz.id, id);
+  }
+
+  async function lerHd(id) {
+    const rodada = Date.now();
+    await contas.hd.varrer(id, (arquivo, f) => (f ? guardar(id, f, rodada) : banco.rodar('update arquivos set rodada = ? where conta_id = ? and id = ?', rodada, id, arquivo)));
+    banco.rodar('delete from arquivos where conta_id = ? and rodada <> ? and not (rodada = 0 and miniatura_em >= ?)', id, rodada, rodada);
   }
 
   async function mudancas(id, marcador) {
@@ -72,7 +83,7 @@ export function criarIndice({ banco, contas, api }) {
         try {
           const { marcador } = contas.conta(id);
           await contas.atualizarEspaco(id);
-          await (marcador ? mudancas(id, marcador) : completa(id));
+          await (contas.ehHd(id) ? lerHd(id) : marcador ? mudancas(id, marcador) : completa(id));
           banco.rodar('update contas set sincronizada_em = ?, erro = null where id = ?', Date.now(), id);
         } catch (e) {
           banco.rodar('update contas set erro = ? where id = ?', e.message, id);
@@ -89,7 +100,8 @@ export function criarIndice({ banco, contas, api }) {
   return {
     guardar, sincronizar,
     lendo: () => rodando.size > 0,
-    sincronizarTodas: () => Promise.allSettled(contas.todas().filter((c) => c.estado === 'ativa').map((c) => sincronizar(c.id))),
+    // ler o HD inteiro é pesado: sozinho, só de hora em hora
+    sincronizarTodas: (agora = true) => Promise.allSettled(contas.todas().filter((c) => c.estado === 'ativa' && (agora || c.tipo !== 'hd' || c.sincronizada_em < Date.now() - 3600000)).map((c) => sincronizar(c.id))),
     obter(conta, id) {
       const a = banco.um('select * from arquivos where conta_id = ? and id = ?', conta, id);
       if (!a) throw new ErroPainel(404, 'nao-achei', 'Arquivo não encontrado.');
@@ -98,7 +110,7 @@ export function criarIndice({ banco, contas, api }) {
     esquecer: (conta, id) => banco.rodar('delete from arquivos where conta_id = ? and id = ?', conta, id),
     fotos({ antes, limite = 120, busca = '' } = {}) {
       const [d, c, i] = antes || [Number.MAX_SAFE_INTEGER, 0, ''];
-      const itens = banco.todos(`select ${FICHA} from arquivos where ${MIDIA} and nome_norm like ? escape '\\'
+      const itens = banco.todos(`select ${FICHA} from arquivos where ${MIDIA} and ${UMA_VEZ} and nome_norm like ? escape '\\'
         and (data, conta_id, id) < (?, ?, ?) order by data desc, conta_id desc, id desc limit ?`, parecido(busca), d, c, i, limite);
       const u = itens.at(-1);
       return { itens, proximo: itens.length === limite ? [u.data, u.conta, u.id] : null };
@@ -110,7 +122,7 @@ export function criarIndice({ banco, contas, api }) {
       const itens = atual ? banco.todos(`select ${FICHA} from arquivos where conta_id = ? and pai = ? order by mime <> ?, nome_norm limit 2000`, conta, atual, PASTA) : [];
       return { itens, nome: p?.nome || c.email, acima: p ? (p.pai === c.raiz ? '' : p.pai) : null };
     },
-    buscar: (texto) => ({ itens: banco.todos(`select ${FICHA} from arquivos where nome_norm like ? escape '\\' order by mime <> ?, data desc limit 300`, parecido(texto), PASTA) }),
+    buscar: (texto) => ({ itens: banco.todos(`select ${FICHA} from arquivos where ${UMA_VEZ} and nome_norm like ? escape '\\' order by mime <> ?, data desc limit 300`, parecido(texto), PASTA) }),
     mesmoTamanho: (t) => banco.um('select count(*) as n from arquivos where tamanho = ? and md5 is not null', t).n > 0,
     mesmoMd5: (md5) => banco.um('select a.nome, c.email from arquivos a join contas c on c.id = a.conta_id where a.md5 = ? limit 1', md5),
   };
